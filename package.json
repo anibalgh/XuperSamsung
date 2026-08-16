@@ -1,0 +1,11 @@
+{
+  "name": "xuper-samsung",
+  "version": "0.1.0",
+  "description": "Port of Android TV App to Samsung Tizen (HTML5/JS)",
+  "main": "index.html",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "author": "Antigravity",
+  "license": "ISC"
+}

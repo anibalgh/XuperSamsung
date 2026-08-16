@@ -1,0 +1,347 @@
+import { AppState } from './AppState.js';
+import { FocusManager } from './FocusManager.js';
+import { RemoteController } from './RemoteController.js';
+import { APP_CONFIG } from '../../config/app.config.js';
+
+class ViewRouter {
+    constructor() {
+        this.viewport = null;
+        this.routes = {
+            'splash': { url: 'views/splash.html', init: () => this.initSplash() },
+            'login': { url: 'views/login.html', init: () => this.initLogin() },
+            'home': { url: 'views/home.html', init: () => this.initHome() },
+            'live': { url: 'views/live.html', init: () => this.initGeneric('LIVE TV') },
+            'epg': { url: 'views/epg.html', init: () => this.initGeneric('EPG') },
+            'vod': { url: 'views/vod.html', init: () => this.initGeneric('VOD') },
+            'settings': { url: 'views/settings.html', init: () => this.initSettings() }
+        };
+        this.currentRoute = null;
+        this.viewCache = {};
+    }
+
+    /**
+     * Set the DOM element that will act as the viewport.
+     * @param {HTMLElement} viewportElement 
+     */
+    setViewport(viewportElement) {
+        this.viewport = viewportElement;
+    }
+
+    /**
+     * Navigates to a specific screen
+     * @param {string} routeName 
+     */
+    async navigate(routeName) {
+        if (!this.routes[routeName]) {
+            console.error(`[Router] Route not found: ${routeName}`);
+            return;
+        }
+
+        console.log(`[Router] Navigating to: ${routeName}`);
+        
+        // Clean up previous view
+        this.cleanupCurrentView();
+
+        const route = this.routes[routeName];
+        let htmlContent = '';
+
+        try {
+            // Check cache first to avoid redundant fetch requests
+            if (this.viewCache[routeName]) {
+                htmlContent = this.viewCache[routeName];
+            } else {
+                const response = await fetch(route.url);
+                if (!response.ok) {
+                    throw new Error(`Failed to load template: ${response.statusText}`);
+                }
+                htmlContent = await response.text();
+                this.viewCache[routeName] = htmlContent;
+            }
+
+            // Inject HTML content into the viewport
+            this.viewport.innerHTML = htmlContent;
+            this.currentRoute = routeName;
+            AppState.set('currentView', routeName);
+
+            // Render Tizen/Simulator Debug Overlay if active
+            this.renderDebugOverlay();
+
+            // Execute view-specific controller setup
+            if (route.init) {
+                route.init();
+            }
+
+            // Initialize focus on the newly rendered elements
+            FocusManager.initFocus();
+
+        } catch (error) {
+            console.error(`[Router] Navigation failed for route "${routeName}":`, error);
+            this.viewport.innerHTML = `
+                <div style="padding: 50px; text-align: center; color: red;">
+                    <h2>Internal Navigation Error</h2>
+                    <p>${error.message}</p>
+                    <button onclick="window.location.reload()" style="padding: 10px 20px; background: #fff; color: #000; margin-top: 20px;">Reload App</button>
+                </div>
+            `;
+        }
+    }
+
+    /**
+     * Clean up listeners or properties on the current view before exiting
+     */
+    cleanupCurrentView() {
+        FocusManager.disable();
+        // Remove global back listener if registered
+        RemoteController.off('BACK', this.globalBackHandler);
+    }
+
+    /**
+     * Renders a floating box in the top right corner of the TV Screen with runtime information
+     */
+    renderDebugOverlay() {
+        // Only show debug box if we are in debug mode AND not on splash screen
+        if (!APP_CONFIG.debug || this.currentRoute === 'splash') {
+            const existing = document.getElementById('tizen-debug-panel');
+            if (existing) existing.remove();
+            return;
+        }
+
+        let overlay = document.getElementById('tizen-debug-panel');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'tizen-debug-panel';
+            overlay.className = 'tizen-debug-overlay';
+            // Append directly to the active TV Screen container
+            document.querySelector('.tv-screen').appendChild(overlay);
+        }
+
+        const tizenApiAvailable = (window.tizen && window.webapis) ? 'available' : 'unavailable';
+        const activePlayer = APP_CONFIG.runtimeMode === 'tizen' ? 'AVPLAY' : 'MOCK HTML5';
+        const devInfo = AppState.get('deviceInfo') || { model: 'PC TV Simulator', firmware: 'Chrome/Edge Env' };
+
+        overlay.innerHTML = `
+            <div class="tizen-debug-header">Xuper TV Status</div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Runtime Mode:</span>
+                <span class="tizen-debug-value" style="color:var(--accent-color);">${APP_CONFIG.runtimeMode.toUpperCase()}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Tizen APIs:</span>
+                <span class="tizen-debug-value" style="color: ${tizenApiAvailable === 'available' ? '#4caf50' : '#f44336'}">${tizenApiAvailable}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">TV Model:</span>
+                <span class="tizen-debug-value">${devInfo.model}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">OS Version:</span>
+                <span class="tizen-debug-value">${devInfo.firmware}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">App Version:</span>
+                <span class="tizen-debug-value">${APP_CONFIG.version}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Player Type:</span>
+                <span class="tizen-debug-value">${activePlayer}</span>
+            </div>
+        `;
+    }
+
+    /**
+     * SPLASH VIEW CONTROLLER
+     */
+    initSplash() {
+        FocusManager.disable(); // No focusable elements on Splash
+        
+        // Transition to home screen after 1.8 seconds
+        setTimeout(() => {
+            this.navigate('home');
+        }, 1800);
+    }
+
+    /**
+     * LOGIN VIEW CONTROLLER
+     */
+    initLogin() {
+        FocusManager.enable();
+        
+        const loginBtn = document.getElementById('login-submit-btn');
+        if (loginBtn) {
+            loginBtn.addEventListener('click', () => {
+                AppState.set('currentUser', { username: 'xuper_user' });
+                this.showToast('Autenticación simulación exitosa');
+                this.navigate('home');
+            });
+        }
+
+        this.globalBackHandler = () => this.navigate('home');
+        RemoteController.on('BACK', this.globalBackHandler);
+    }
+
+    /**
+     * HOME VIEW CONTROLLER
+     */
+    initHome() {
+        FocusManager.enable();
+
+        // Bind clicks to menu cards
+        const cards = document.querySelectorAll('.home-menu-grid .menu-card');
+        cards.forEach(card => {
+            card.addEventListener('click', () => {
+                const action = card.getAttribute('data-action');
+                if (action) {
+                    if (action === 'settings') {
+                        this.navigate('settings');
+                    } else if (action === 'login') {
+                        this.navigate('login');
+                    } else {
+                        // Display a modern popup for unimplemented views
+                        this.showModal(`La funcionalidad "${action.toUpperCase()}" está pendiente de implementación en la siguiente fase.`);
+                    }
+                }
+            });
+        });
+
+        // Tizen guideline: pressing BACK on the Home screen should exit the application
+        this.globalBackHandler = () => {
+            this.showModal('¿Desea salir de la aplicación?', () => {
+                try {
+                    if (window.tizen && window.tizen.application) {
+                        const app = window.tizen.application.getCurrentApplication();
+                        app.exit();
+                    } else {
+                        this.showToast('Saliendo de la aplicación (Simulado en navegador)');
+                    }
+                } catch (e) {
+                    console.log('App Exit command failed:', e);
+                }
+            });
+        };
+        RemoteController.on('BACK', this.globalBackHandler);
+    }
+
+    /**
+     * SETTINGS VIEW CONTROLLER
+     */
+    initSettings() {
+        FocusManager.enable();
+
+        // Update device info stubs on Settings layout
+        const modelEl = document.getElementById('settings-model');
+        const uidEl = document.getElementById('settings-uid');
+        const modeEl = document.getElementById('settings-mode');
+        const verEl = document.getElementById('settings-version');
+
+        const devInfo = AppState.get('deviceInfo');
+        if (modelEl) modelEl.innerText = devInfo.model;
+        if (uidEl) uidEl.innerText = devInfo.uid;
+        if (modeEl) modeEl.innerText = APP_CONFIG.runtimeMode === 'tizen' ? 'Tizen TV Native' : 'PC Web TV Simulator';
+        if (verEl) verEl.innerText = 'v0.1.0';
+
+        const backBtn = document.getElementById('settings-back-btn');
+        if (backBtn) {
+            backBtn.addEventListener('click', () => this.navigate('home'));
+        }
+
+        this.globalBackHandler = () => this.navigate('home');
+        RemoteController.on('BACK', this.globalBackHandler);
+    }
+
+    /**
+     * GENERIC UNIMPLEMENTED VIEW CONTROLLER (Live, VOD, EPG)
+     */
+    initGeneric(titleName) {
+        FocusManager.enable();
+        
+        const titleEl = document.querySelector('.view-title');
+        if (titleEl) {
+            titleEl.innerText = titleName;
+        }
+
+        const backBtn = document.getElementById('generic-back-btn');
+        if (backBtn) {
+            backBtn.addEventListener('click', () => this.navigate('home'));
+        }
+
+        this.globalBackHandler = () => this.navigate('home');
+        RemoteController.on('BACK', this.globalBackHandler);
+    }
+
+    /**
+     * Displays a temporary notification popup on the screen
+     * @param {string} message 
+     */
+    showToast(message) {
+        let container = document.getElementById('toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toast-container';
+            document.querySelector('.tv-screen').appendChild(container);
+        }
+
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.innerText = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.remove();
+        }, 3000);
+    }
+
+    /**
+     * Displays a blocking modal dialog with OK/Cancel options
+     * @param {string} message 
+     * @param {Function} [onConfirm]
+     */
+    showModal(message, onConfirm = null) {
+        // Prevent FocusManager navigation while modal is active
+        FocusManager.disable();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal-box">
+                <div class="modal-message">${message}</div>
+                <div style="display: flex; gap: 20px; justify-content: center;">
+                    <button class="focusable modal-button btn-confirm" data-default-focus="true">${onConfirm ? 'ACEPTAR' : 'CERRAR'}</button>
+                    ${onConfirm ? '<button class="focusable modal-button btn-cancel" style="background:#5e5e7a;">CANCELAR</button>' : ''}
+                </div>
+            </div>
+        `;
+
+        document.querySelector('.tv-screen').appendChild(overlay);
+        FocusManager.enable(); // Recompute focus targets to include modal buttons
+
+        const closeBtn = overlay.querySelector('.btn-confirm');
+        closeBtn.addEventListener('click', () => {
+            overlay.remove();
+            FocusManager.disable();
+            overlay.innerHTML = '';
+            if (onConfirm) onConfirm();
+            FocusManager.enable();
+        });
+
+        if (onConfirm) {
+            const cancelBtn = overlay.querySelector('.btn-cancel');
+            cancelBtn.addEventListener('click', () => {
+                overlay.remove();
+                FocusManager.disable();
+                overlay.innerHTML = '';
+                FocusManager.enable();
+            });
+        }
+
+        const handleBack = () => {
+            overlay.remove();
+            FocusManager.disable();
+            overlay.innerHTML = '';
+            RemoteController.off('BACK', handleBack);
+            FocusManager.enable();
+        };
+        RemoteController.on('BACK', handleBack);
+    }
+}
+
+export const Router = new ViewRouter();

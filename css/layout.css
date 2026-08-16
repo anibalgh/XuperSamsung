@@ -1,0 +1,160 @@
+/* Layout Stylesheet */
+
+/* Main wrapper that hosts the simulator page in web mode, or maps directly to body in Tizen */
+.simulator-root {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at center, #1b1a30 0%, #08080c 100%);
+    overflow: hidden;
+    position: relative;
+}
+
+/* TV Frame Bezel - ONLY shown when runtimeMode === 'web' and showSimulator is true */
+.tv-bezel {
+    position: relative;
+    width: 980px;
+    height: 570px;
+    background: #1e1e24;
+    border: 12px solid #2d2d38;
+    border-radius: 20px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8),
+                0 0 40px rgba(93, 89, 235, 0.15);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: width var(--transition-normal), height var(--transition-normal);
+}
+
+.tv-bezel::after {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+}
+
+/* TV Display Screen. Keep 1920x1080 internal resolution, scale down to fit TV bezel */
+.tv-screen {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    background-color: var(--bg-main);
+    transform-origin: top left;
+    transform: scale(0.4979); /* default scale to fit 956x538 display area inside 980x570 bezel */
+    overflow: hidden;
+}
+
+/* Tizen environment overrides (applied when runtimeMode === 'tizen' or simulator is disabled) */
+.tizen-mode .tv-bezel {
+    width: 100% !important;
+    height: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+.tizen-mode .tv-screen {
+    transform: none !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+.tizen-mode .remote-sidebar {
+    display: none !important;
+}
+
+.tizen-mode .simulator-badge {
+    display: none !important;
+}
+
+/* Simulator Interface (remote side-panel) */
+.remote-sidebar {
+    width: 280px;
+    margin-left: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(23, 23, 37, 0.6);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+}
+
+.simulator-badge {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(93, 89, 235, 0.2);
+    border: 1px solid var(--primary-color);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: var(--radius-full);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    z-index: 1000;
+    box-shadow: var(--glow-primary);
+}
+
+/* Main Viewport Container inside the TV Screen */
+#app-viewport {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Generic View styling */
+.view-container {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-main);
+    animation: fadeIn var(--transition-normal) forwards;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Toast and debug overlay container */
+#toast-container {
+    position: absolute;
+    bottom: 50px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+}
+
+.toast {
+    background: rgba(7, 7, 10, 0.95);
+    border-left: 5px solid var(--accent-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    padding: 16px 32px;
+    font-size: var(--font-size-md);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    animation: slideUp 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+    margin-top: 10px;
+}
+
+@keyframes slideUp {
+    from { transform: translateY(50px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}

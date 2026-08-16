@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xuper Samsung TV App</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- CSS Modules -->
+    <link rel="stylesheet" href="css/reset.css">
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+
+    <!-- Simulator Root Container (Centered layout for PC browser) -->
+    <div class="simulator-root" id="simulator-root-container">
+        
+        <!-- WEB TV Simulator Indicator Badge -->
+        <div class="simulator-badge">WEB / TV SIMULATOR</div>
+
+        <!-- TV Bezel Frame Wrapper -->
+        <div class="tv-bezel">
+            <!-- Simulated TV screen with fixed internal 1080p scale coordinates -->
+            <div class="tv-screen" id="app-screen">
+                <!-- SPA viewport container -->
+                <div id="app-viewport">
+                    <!-- Dynamic views will be loaded here by Router.js -->
+                </div>
+            </div>
+        </div>
+
+        <!-- TV Simulator Virtual Remote Control sidebar (PC Browser only) -->
+        <div class="remote-sidebar">
+            <div class="remote-title">Xuper Remote</div>
+            
+            <!-- Focused element debugger overlay -->
+            <div class="focused-debug-info" style="color: var(--text-secondary); background: #11111c; border: 1px solid rgba(255,255,255,0.05); width: 100%; text-align: center; padding: 10px; border-radius: var(--radius-sm); font-size: 11px; margin-bottom: 20px; font-family: monospace; min-height: 36px; word-break: break-all;">
+                Focused: None
+            </div>
+
+            <!-- Keyboard Layout Grid -->
+            <div class="remote-keypad">
+                <!-- Action keys row 1 -->
+                <button class="remote-btn btn-action" data-action="MENU" title="Simular botón de Menú de TV">MENU</button>
+                <button class="remote-btn btn-empty"></button>
+                <button class="remote-btn btn-back" data-action="BACK" title="Simular botón Volver (Key ESC)">BACK</button>
+                
+                <!-- Spacer -->
+                <div style="grid-column: span 3; height: 10px;"></div>
+
+                <!-- D-PAD Grid Navigation -->
+                <button class="remote-btn btn-empty"></button>
+                <button class="remote-btn btn-dpad" data-action="UP" title="Mover Arriba (Flecha Arriba)">▲</button>
+                <button class="remote-btn btn-empty"></button>
+
+                <button class="remote-btn btn-dpad" data-action="LEFT" title="Mover Izquierda (Flecha Izquierda)">◀</button>
+                <button class="remote-btn btn-enter" data-action="ENTER" title="Aceptar / Seleccionar (Enter)">ENTER</button>
+                <button class="remote-btn btn-dpad" data-action="RIGHT" title="Mover Derecha (Flecha Derecha)">▶</button>
+
+                <button class="remote-btn btn-empty"></button>
+                <button class="remote-btn btn-dpad" data-action="DOWN" title="Mover Abajo (Flecha Abajo)">▼</button>
+                <button class="remote-btn btn-empty"></button>
+                
+                <!-- Spacer -->
+                <div style="grid-column: span 3; height: 10px;"></div>
+
+                <!-- Media Keys row -->
+                <button class="remote-btn btn-action" data-action="PLAY" title="Simular Reproducir (Tecla p)">PLAY</button>
+                <button class="remote-btn btn-action" data-action="PAUSE" title="Simular Pausa (Tecla s)">PAUSE</button>
+                <button class="remote-btn btn-action" style="background:#5e5e7a;" data-action="STOP" title="Simular Detener (Tecla stop)">STOP</button>
+            </div>
+
+            <!-- Key Bindings Guide -->
+            <div class="remote-instructions">
+                Mapeo del teclado de PC:<br>
+                <code>Arriba/Abajo/Izq/Der</code> para mover focus<br>
+                <code>Enter</code> para seleccionar<br>
+                <code>Esc</code> para volver atrás<br>
+                <code>Espacio</code> para Play/Pause<br>
+                <code>p</code> Play, <code>s</code> Pause, <code>m</code> Menu
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bootstrap Main Application JS Entry Point -->
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>
