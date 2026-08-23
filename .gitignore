@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.buildResult/
+*.wgt
+*.p12
+*.pem
+*.key

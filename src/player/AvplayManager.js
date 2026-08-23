@@ -16,8 +16,8 @@ export class AvplayManager {
     initialize() {
         console.log('[AvplayManager] Initializing native AVPlay controller stubs');
         try {
-            if (window.webapis && window.webapis.avplay) {
-                this.avplay = window.webapis.avplay;
+            if (typeof webapis !== 'undefined' && webapis.avplay) {
+                this.avplay = webapis.avplay;
                 console.log('[AvplayManager] Native webapis.avplay package located successfully');
             } else {
                 console.warn('[AvplayManager] webapis.avplay not available on this platform (Expected on Tizen TV)');

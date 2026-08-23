@@ -1,91 +1,182 @@
 import { PortalClient } from '../api/PortalClient.js';
 import { StorageManager } from '../storage/StorageManager.js';
+import { DeviceManager } from '../device/DeviceManager.js';
 import { AppState } from '../ui/AppState.js';
+import { APP_CONFIG } from '../../config/app.config.js';
+
+export const AUTH_STATES = {
+    LOGGED_OUT:     'LOGGED_OUT',
+    AUTHENTICATING: 'AUTHENTICATING',
+    AUTHENTICATED:  'AUTHENTICATED',
+    SESSION_EXPIRED:'SESSION_EXPIRED',
+    ERROR:          'ERROR'
+};
 
 /**
  * AuthManager.js
- * Coordinates login states, token persistence, and logout pipelines.
+ *
+ * Manages the full authentication lifecycle:
+ *
+ *   PHASE 1 — Terminal Auth (TerminalAuthBean → TerminalAuthResult)
+ *   PHASE 2 — User Login    (LoginBean → LoginResultData)
+ *   RESTORE — Implicit session validation via authenticated /playinfo request
+ *   LOGOUT  — Local-only purge (no remote endpoint in APK)
+ *
+ * Token security rules:
+ *   - Passwords are discarded immediately after the HTTPS call (password = null).
+ *   - Tokens are never logged in full — always masked.
+ *   - Tokens are stored only in SecureStorage (Tizen Key Manager / localStorage fallback).
+ *   - Tokens are never included in AppState visible fields, debug overlays, or error messages.
  */
 class AuthManagerClass {
     constructor() {
-        this.userTokenKey = 'user_session_token';
-        this.userInfoKey = 'user_profile_data';
+        this.userTokenKey     = 'user_session_token';
+        this.userInfoKey      = 'user_profile_data';
+        this.terminalTokenKey = 'terminal_session_token';
+        this.state            = AUTH_STATES.LOGGED_OUT;
     }
 
-    /**
-     * Check if there's an existing session on load
-     */
-    init() {
-        const cachedToken = StorageManager.get(this.userTokenKey);
-        const cachedUser = StorageManager.get(this.userInfoKey);
+    _setState(newState) {
+        this.state = newState;
+        AppState.set('authState', newState);
+        console.log(`[AUTH-MANAGER] State → ${newState}`);
+    }
 
-        if (cachedToken && cachedUser) {
-            console.log('[AuthManager] Session restored for user:', cachedUser.username);
+    getState()       { return this.state; }
+    isAuthenticated(){ return this.state === AUTH_STATES.AUTHENTICATED; }
+
+    getCurrentUser() { return AppState.get('currentUser'); }
+
+    // ── Session restoration ───────────────────────────────────────────────────
+
+    /**
+     * Attempts to restore a previously saved session on app start.
+     *
+     * Validation strategy (implicit — evidence: no /validate endpoint in APK):
+     *   Send an authenticated GET /playinfo with the cached userToken.
+     *   HTTP 200 → session is valid → AUTHENTICATED.
+     *   HTTP 401/403 / network error → session expired → SESSION_EXPIRED.
+     */
+    async restoreSession() {
+        console.log('[AUTH-MANAGER] Attempting session restore...');
+        const cachedToken = StorageManager.getSecure(this.userTokenKey);
+        const cachedUser  = StorageManager.getSecure(this.userInfoKey);
+
+        if (!cachedToken || !cachedUser) {
+            console.log('[AUTH-MANAGER] No cached session found.');
+            this._setState(AUTH_STATES.LOGGED_OUT);
+            return false;
+        }
+
+        console.log('[AUTH-MANAGER] Cached session found. Validating...');
+        this._setState(AUTH_STATES.AUTHENTICATING);
+
+        try {
+            // Implicit validation — uses /playinfo as lightweight authenticated probe.
+            // A 401/403 response throws and triggers the SESSION_EXPIRED path.
+            await PortalClient.validateSession(cachedToken);
+
             AppState.set('currentUser', cachedUser);
-        } else {
-            AppState.set('currentUser', null);
+            this._setState(AUTH_STATES.AUTHENTICATED);
+            console.log('[AUTH-MANAGER] Session restored successfully.');
+            return true;
+
+        } catch (err) {
+            console.warn('[AUTH-MANAGER] Session expired or invalid:', err.message);
+            this.clearLocalSession();
+            this._setState(AUTH_STATES.SESSION_EXPIRED);
+            return false;
         }
     }
 
+    // ── Login ─────────────────────────────────────────────────────────────────
+
     /**
-     * Attempts a login through PortalClient
-     * @param {string} username 
-     * @param {string} password 
+     * Full login flow (2-phase):
+     *   1. TerminalAuth — validates device hardware identity.
+     *   2. User Login   — authenticates user credentials.
+     *
+     * The password variable is nulled immediately after the HTTPS call.
+     *
+     * @param {string} username
+     * @param {string} password — will be discarded after network call
+     * @returns {Promise<{success: boolean, error?: string}>}
      */
     async login(username, password) {
-        console.log('[AuthManager] Attempting login for:', username);
-        
+        console.log('[AUTH-MANAGER] Login initiated.');
+        this._setState(AUTH_STATES.AUTHENTICATING);
+
         try {
-            const response = await PortalClient.login(username, password);
-            if (response.success && response.token) {
-                // Save to local persistence
-                StorageManager.save(this.userTokenKey, response.token);
-                StorageManager.save(this.userInfoKey, response.user);
-                
-                // Update Application State
-                AppState.set('currentUser', response.user);
-                console.log('[AuthManager] Login successful. Profile stored.');
-                return { success: true };
+            // Phase 1 — Terminal Authentication
+            console.log('[AUTH] Phase 1: Terminal authentication...');
+            const deviceParams = DeviceManager.getTerminalAuthParams(APP_CONFIG.version);
+            const termResult   = await PortalClient.terminalAuth(deviceParams);
+
+            // TerminalAuthResult(returnCode=, token=, snToken=)
+            const termToken = termResult && (termResult.token || termResult.snToken);
+            if (termToken) {
+                StorageManager.saveSecure(this.terminalTokenKey, termToken);
+                console.log('[AUTH] Terminal auth token obtained.');
+            } else {
+                console.warn('[AUTH] Terminal auth response did not include a token. Continuing without it.');
             }
-            return { success: false, error: 'Credenciales inválidas' };
-        } catch (e) {
-            console.error('[AuthManager] Login exception:', e);
-            return { success: false, error: 'Error del servidor durante la conexión' };
+
+            // Phase 2 — User Login
+            console.log('[AUTH] Phase 2: User login...');
+            const loginResult = await PortalClient.login(username, password, termToken || null);
+
+            // Discard password immediately — never store or log it
+            password = null;
+
+            // LoginResultData(userId=, userToken=, userInfo=)
+            const userToken = loginResult && (loginResult.userToken || loginResult.token);
+            const userInfo  = loginResult && (loginResult.userInfo  || loginResult.user || { userId: loginResult.userId });
+
+            if (userToken) {
+                StorageManager.saveSecure(this.userTokenKey, userToken);
+                StorageManager.saveSecure(this.userInfoKey, userInfo);
+                AppState.set('currentUser', userInfo);
+                this._setState(AUTH_STATES.AUTHENTICATED);
+                console.log('[AUTH-MANAGER] Login successful.');
+                return { success: true };
+            } else {
+                throw new Error('El servidor no devolvió un userToken válido.');
+            }
+
+        } catch (err) {
+            // Guarantee password discard even on error
+            password = null;
+            console.error('[AUTH-MANAGER] Login failed:', err.message);
+            this._setState(AUTH_STATES.ERROR);
+            return { success: false, error: err.message };
         }
     }
 
+    // ── Logout ────────────────────────────────────────────────────────────────
+
     /**
-     * Clear session token and log out the user
+     * Logs out the user by purging local session storage.
+     *
+     * Evidence: No remote /logout endpoint found in APK string pool.
+     * Logout is local-only — the remote PortalClient.logout() is a no-op.
      */
     async logout() {
-        console.log('[AuthManager] Logging out...');
-        try {
-            await PortalClient.logout();
-        } catch (e) {
-            // Proceed anyway even if server request fails to avoid locking UI
-            console.warn('[AuthManager] Server logout failed, clearing local session anyway.', e);
-        }
+        console.log('[AUTH-MANAGER] Logging out...');
+        this.clearLocalSession();
+        this._setState(AUTH_STATES.LOGGED_OUT);
+        console.log('[AUTH-MANAGER] Logout complete (local).');
+    }
 
-        // Clear local storage
-        StorageManager.remove(this.userTokenKey);
-        StorageManager.remove(this.userInfoKey);
+    // ── Session helpers ───────────────────────────────────────────────────────
 
-        // Update application state
+    /**
+     * Purges all session keys from secure storage and resets app state.
+     */
+    clearLocalSession() {
+        StorageManager.removeSecure(this.userTokenKey);
+        StorageManager.removeSecure(this.userInfoKey);
+        StorageManager.removeSecure(this.terminalTokenKey);
         AppState.set('currentUser', null);
-    }
-
-    /**
-     * Checks check status helper
-     */
-    isAuthenticated() {
-        return AppState.get('currentUser') !== null;
-    }
-
-    /**
-     * Get active token
-     */
-    getAuthToken() {
-        return StorageManager.get(this.userTokenKey);
     }
 }
 

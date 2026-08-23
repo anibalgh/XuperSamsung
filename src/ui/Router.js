@@ -2,6 +2,10 @@ import { AppState } from './AppState.js';
 import { FocusManager } from './FocusManager.js';
 import { RemoteController } from './RemoteController.js';
 import { APP_CONFIG } from '../../config/app.config.js';
+import { AuthManager, AUTH_STATES } from '../auth/AuthManager.js';
+import { PORTAL_CONFIG } from '../../config/portal.config.js';
+import { PortalResolver } from '../api/PortalResolver.js';
+import { PortalClient } from '../api/PortalClient.js';
 
 class ViewRouter {
     constructor() {
@@ -115,35 +119,52 @@ class ViewRouter {
             document.querySelector('.tv-screen').appendChild(overlay);
         }
 
-        const tizenApiAvailable = (window.tizen && window.webapis) ? 'available' : 'unavailable';
+        const tizenApiAvailable = (typeof tizen !== 'undefined' && typeof webapis !== 'undefined') ? 'available' : 'unavailable';
         const activePlayer = APP_CONFIG.runtimeMode === 'tizen' ? 'AVPLAY' : 'MOCK HTML5';
-        const devInfo = AppState.get('deviceInfo') || { model: 'PC TV Simulator', firmware: 'Chrome/Edge Env' };
+        const devInfo = AppState.get('deviceInfo') || { model: 'PC TV Simulator', firmware: 'Chrome/Edge Env', uid: 'UNKNOWN-DUID' };
+
+        const authState = AuthManager.getState();
+        const apiStatus = PortalResolver.isReady()
+            ? `ONLINE [${PortalResolver.getState()}]`
+            : PORTAL_CONFIG.API_BASE_URL ? 'STANDBY (static fallback)' : 'OFFLINE (INCOMPLETE)';
 
         overlay.innerHTML = `
-            <div class="tizen-debug-header">Xuper TV Status</div>
+            <div class="tizen-debug-header">XUPER SAMSUNG DEBUG</div>
             <div class="tizen-debug-row">
-                <span class="tizen-debug-label">Runtime Mode:</span>
-                <span class="tizen-debug-value" style="color:var(--accent-color);">${APP_CONFIG.runtimeMode.toUpperCase()}</span>
-            </div>
-            <div class="tizen-debug-row">
-                <span class="tizen-debug-label">Tizen APIs:</span>
-                <span class="tizen-debug-value" style="color: ${tizenApiAvailable === 'available' ? '#4caf50' : '#f44336'}">${tizenApiAvailable}</span>
-            </div>
-            <div class="tizen-debug-row">
-                <span class="tizen-debug-label">TV Model:</span>
-                <span class="tizen-debug-value">${devInfo.model}</span>
-            </div>
-            <div class="tizen-debug-row">
-                <span class="tizen-debug-label">OS Version:</span>
-                <span class="tizen-debug-value">${devInfo.firmware}</span>
+                <span class="tizen-debug-label">Runtime:</span>
+                <span class="tizen-debug-value" style="color:var(--accent-color);">${APP_CONFIG.runtimeMode}</span>
             </div>
             <div class="tizen-debug-row">
                 <span class="tizen-debug-label">App Version:</span>
                 <span class="tizen-debug-value">${APP_CONFIG.version}</span>
             </div>
             <div class="tizen-debug-row">
-                <span class="tizen-debug-label">Player Type:</span>
+                <span class="tizen-debug-label">Device Model:</span>
+                <span class="tizen-debug-value">${devInfo.model}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Firmware:</span>
+                <span class="tizen-debug-value">${devInfo.firmware}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">DUID:</span>
+                <span class="tizen-debug-value">${devInfo.uid}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Tizen API:</span>
+                <span class="tizen-debug-value" style="color: ${tizenApiAvailable === 'available' ? '#4caf50' : '#f44336'}">${tizenApiAvailable}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Player:</span>
                 <span class="tizen-debug-value">${activePlayer}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">Auth State:</span>
+                <span class="tizen-debug-value" style="color:var(--accent-color);">${authState}</span>
+            </div>
+            <div class="tizen-debug-row">
+                <span class="tizen-debug-label">API Status:</span>
+                <span class="tizen-debug-value" style="color: ${apiStatus.startsWith('ONLINE') ? '#4caf50' : '#f44336'}">${apiStatus}</span>
             </div>
         `;
     }
@@ -153,10 +174,40 @@ class ViewRouter {
      */
     initSplash() {
         FocusManager.disable(); // No focusable elements on Splash
-        
-        // Transition to home screen after 1.8 seconds
-        setTimeout(() => {
-            this.navigate('home');
+
+        // Boot sequence:
+        //   1. PortalResolver.resolve() — obtain live portal base URL
+        //   2. PortalClient.setBaseUrl() — inject resolved URL into HTTP client
+        //   3. AuthManager.restoreSession() — implicit session validation
+        //   4. Navigate to home (restored) or login (no session)
+        setTimeout(async () => {
+            try {
+                console.log('[SPLASH] Starting boot sequence...');
+
+                // Step 1 — Resolve portal configuration
+                const { portalBaseUrl, source } = await PortalResolver.resolve();
+                console.log(`[SPLASH] Portal resolved via: ${source} → ${portalBaseUrl}`);
+
+                // Step 2 — Configure PortalClient with the resolved URL
+                PortalClient.setBaseUrl(portalBaseUrl);
+
+                // Step 3 — Attempt session restore
+                const restored = await AuthManager.restoreSession();
+
+                // Step 4 — Navigate
+                if (restored) {
+                    this.navigate('home');
+                } else {
+                    this.navigate('login');
+                }
+
+            } catch (err) {
+                console.error('[SPLASH] Boot sequence failed:', err.message);
+                // Portal resolution failed AND no fallback is available.
+                // Show login anyway — user can attempt credentials
+                // (login will fail with a clear network error message).
+                this.navigate('login');
+            }
         }, 1800);
     }
 
@@ -167,15 +218,78 @@ class ViewRouter {
         FocusManager.enable();
         
         const loginBtn = document.getElementById('login-submit-btn');
+        const formFields = document.getElementById('login-form-fields');
+        const statusOverlay = document.getElementById('login-status-overlay');
+        const statusText = document.getElementById('login-status-text');
+        const errorBanner = document.getElementById('login-error-banner');
+        
+        const usernameInput = document.getElementById('login-username');
+        const passwordInput = document.getElementById('login-password');
+
         if (loginBtn) {
-            loginBtn.addEventListener('click', () => {
-                AppState.set('currentUser', { username: 'xuper_user' });
-                this.showToast('Autenticación simulación exitosa');
-                this.navigate('home');
+            loginBtn.addEventListener('click', async () => {
+                const username = usernameInput ? usernameInput.value.trim() : '';
+                const password = passwordInput ? passwordInput.value : '';
+
+                if (!username || !password) {
+                    if (errorBanner) {
+                        errorBanner.innerText = 'Por favor ingresa usuario y contraseña.';
+                        errorBanner.style.display = 'block';
+                    }
+                    return;
+                }
+
+                // UI Loading state
+                if (formFields) formFields.style.display = 'none';
+                if (statusOverlay) {
+                    statusOverlay.style.display = 'flex';
+                    if (statusText) statusText.innerText = 'Autenticando...';
+                }
+                if (errorBanner) errorBanner.style.display = 'none';
+                FocusManager.disable();
+
+                try {
+                    const result = await AuthManager.login(username, password);
+                    if (result.success) {
+                        this.showToast('Sesión iniciada con éxito');
+                        this.navigate('home');
+                    } else {
+                        // Re-enable form
+                        FocusManager.enable();
+                        if (formFields) formFields.style.display = 'block';
+                        if (statusOverlay) statusOverlay.style.display = 'none';
+                        if (errorBanner) {
+                            errorBanner.innerText = result.error || 'Credenciales incorrectas.';
+                            errorBanner.style.display = 'block';
+                        }
+                    }
+                } catch (err) {
+                    FocusManager.enable();
+                    if (formFields) formFields.style.display = 'block';
+                    if (statusOverlay) statusOverlay.style.display = 'none';
+                    if (errorBanner) {
+                        errorBanner.innerText = 'Error de conexión con el servidor.';
+                        errorBanner.style.display = 'block';
+                    }
+                }
             });
         }
 
-        this.globalBackHandler = () => this.navigate('home');
+        // Tizen guideline: back on login page exits the app
+        this.globalBackHandler = () => {
+            this.showModal('¿Desea salir de la aplicación?', () => {
+                try {
+                    if (typeof tizen !== 'undefined' && tizen.application) {
+                        const app = tizen.application.getCurrentApplication();
+                        app.exit();
+                    } else {
+                        this.showToast('Saliendo de la aplicación (Simulado)');
+                    }
+                } catch (e) {
+                    console.log('App Exit command failed:', e);
+                }
+            });
+        };
         RemoteController.on('BACK', this.globalBackHandler);
     }
 
@@ -207,8 +321,8 @@ class ViewRouter {
         this.globalBackHandler = () => {
             this.showModal('¿Desea salir de la aplicación?', () => {
                 try {
-                    if (window.tizen && window.tizen.application) {
-                        const app = window.tizen.application.getCurrentApplication();
+                    if (typeof tizen !== 'undefined' && tizen.application) {
+                        const app = tizen.application.getCurrentApplication();
                         app.exit();
                     } else {
                         this.showToast('Saliendo de la aplicación (Simulado en navegador)');
@@ -237,7 +351,18 @@ class ViewRouter {
         if (modelEl) modelEl.innerText = devInfo.model;
         if (uidEl) uidEl.innerText = devInfo.uid;
         if (modeEl) modeEl.innerText = APP_CONFIG.runtimeMode === 'tizen' ? 'Tizen TV Native' : 'PC Web TV Simulator';
-        if (verEl) verEl.innerText = 'v0.1.0';
+        if (verEl) verEl.innerText = 'v' + APP_CONFIG.version;
+
+        const logoutBtn = document.getElementById('settings-logout-btn');
+        if (logoutBtn) {
+            logoutBtn.addEventListener('click', () => {
+                this.showModal('¿Desea cerrar la sesión actual?', async () => {
+                    await AuthManager.logout();
+                    this.showToast('Sesión cerrada');
+                    this.navigate('login');
+                });
+            });
+        }
 
         const backBtn = document.getElementById('settings-back-btn');
         if (backBtn) {

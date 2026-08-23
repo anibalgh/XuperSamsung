@@ -1,217 +1,290 @@
+import { PORTAL_CONFIG } from '../../config/portal.config.js';
 import { APP_CONFIG } from '../../config/app.config.js';
 
 /**
  * PortalClient.js
- * API layer wrapper for connecting to the server portal.
- * All functions return mocks in Phase 1 with TODOs for phase integrations.
+ *
+ * HTTP client for all Portal API interactions.
+ *
+ * The base URL is set dynamically via setBaseUrl(), called by PortalResolver
+ * after resolving the live configuration. Until setBaseUrl() is called the
+ * client uses PORTAL_CONFIG.API_BASE_URL as a static fallback.
+ *
+ * Request/Response structures are based exclusively on evidence extracted
+ * from the reference APK (classes.dex data-class toString() signatures):
+ *
+ *   TerminalAuthBean(authVersion=, deviceId=, mac=, sn=, platform=, appVersion=)
+ *   TerminalAuthResult(returnCode=, token=, snToken=)
+ *
+ *   LoginBean(accountType=, username=, password=, loginType=)
+ *   LoginResult(returnCode=)
+ *   LoginResultData(userId=, userToken=, userInfo=)
+ *   UserInfo(userId=, userName=, loginTime=, loginIp=, loginCountry=, remainingDays=)
+ *
+ *   Session validation: implicit via authenticated portal request (/playinfo).
+ *   Logout: local-only (no remote /logout endpoint found in APK).
+ *
+ * TLS: HTTPS enforced — plain HTTP is rejected.
+ * Logging: passwords are never logged; tokens are masked.
  */
 class PortalClientClass {
     constructor() {
-        this.baseUrl = APP_CONFIG.api.portal;
-        this.backupUrl = APP_CONFIG.api.backup;
-        this.timeout = 10000; // 10s default timeout
+        this._baseUrl = PORTAL_CONFIG.API_BASE_URL || '';
+        this.timeout  = PORTAL_CONFIG.REQUEST_TIMEOUT || 10000;
     }
 
     /**
-     * Helper to log network activity when debugging
+     * Injects the resolved portal base URL.
+     * Called by PortalResolver once the live config is obtained.
+     * @param {string} url — HTTPS base URL e.g. "https://portal.example.com"
      */
-    _log(methodName, params = {}) {
-        if (APP_CONFIG.debug) {
-            console.log(`[PortalClient] Call: ${methodName}`, params);
+    setBaseUrl(url) {
+        if (!url || !url.toLowerCase().startsWith('https://')) {
+            throw new Error('SECURITY: setBaseUrl() requires an HTTPS URL.');
+        }
+        this._baseUrl = url.replace(/\/$/, '');
+        console.log('[PORTAL-CLIENT] Base URL configured.');
+    }
+
+    // ── Logging helpers ───────────────────────────────────────────────────────
+
+    _maskToken(token) {
+        if (!token) return 'null';
+        if (token.length <= 8) return '****';
+        return `********${token.substring(token.length - 4)}`;
+    }
+
+    _safeLogBody(rawBody) {
+        try {
+            const parsed = JSON.parse(rawBody);
+            if (parsed.password !== undefined) parsed.password = '******';
+            return JSON.stringify(parsed);
+        } catch (_) {
+            return '[body]';
         }
     }
 
+    // ── Core request engine ───────────────────────────────────────────────────
+
+    async _request(endpoint, options = {}) {
+        const baseUrl = this._baseUrl;
+
+        if (!baseUrl) {
+            throw new Error(
+                'AUTHENTICATION PROTOCOL INCOMPLETE: API_BASE_URL is not configured. ' +
+                'Portal resolver must resolve the base URL before making requests.'
+            );
+        }
+
+        if (!baseUrl.toLowerCase().startsWith('https://')) {
+            throw new Error('SECURITY ERROR: Plain HTTP is not allowed. HTTPS is mandatory.');
+        }
+
+        const url = `${baseUrl}/${endpoint.replace(/^\//, '')}`;
+        const controller = new AbortController();
+        const timeoutId  = setTimeout(() => controller.abort(), this.timeout);
+
+        const headers = {
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        };
+
+        // Masked log headers
+        const logHeaders = { ...headers };
+        if (logHeaders['Authorization']) {
+            const parts = logHeaders['Authorization'].split(' ');
+            logHeaders['Authorization'] =
+                parts.length === 2 && parts[0] === 'Bearer'
+                    ? `Bearer ${this._maskToken(parts[1])}`
+                    : '******';
+        }
+
+        console.log(
+            `[AUTH-CLIENT] ${options.method || 'GET'} ${endpoint}`,
+            '| Headers:', logHeaders,
+            '| Body:', options.body ? this._safeLogBody(options.body) : 'null'
+        );
+
+        try {
+            const response = await fetch(url, {
+                ...options,
+                headers,
+                signal: controller.signal
+            });
+
+            clearTimeout(timeoutId);
+            console.log(`[AUTH-CLIENT] Response: ${response.status}`);
+
+            if (!response.ok) {
+                if (response.status === 401) throw new Error('Credenciales inválidas o sesión expirada.');
+                if (response.status === 403) throw new Error('Acceso prohibido (403).');
+                if (response.status >= 500)  throw new Error('Error interno del servidor (500).');
+                throw new Error(`Error de red: HTTP ${response.status}`);
+            }
+
+            return await response.json();
+
+        } catch (error) {
+            clearTimeout(timeoutId);
+            if (error.name === 'AbortError') {
+                console.error(`[AUTH-CLIENT] Timeout: ${endpoint}`);
+                throw new Error('El servidor tardó demasiado en responder (Timeout).');
+            }
+            console.error(`[AUTH-CLIENT] Error: ${error.message}`);
+            throw error;
+        }
+    }
+
+    // ── Authentication endpoints ──────────────────────────────────────────────
+
     /**
-     * Authenticate device identifier with portal backend
-     * @param {string} deviceId 
+     * Terminal Authentication — Phase 1 of the login flow.
+     * Validates device hardware identity against the portal.
+     *
+     * Bean: TerminalAuthBean(authVersion=, deviceId=, mac=, sn=, platform=, appVersion=)
+     * Evidence: classes.dex toString() signature + mPortalApi.synchStartPlay(...HTTPS, PORTAL_MAIN,...)
+     *
+     * @param {Object} deviceParams — provided by DeviceManager
      */
-    async terminalAuth(deviceId) {
-        this._log('terminalAuth', { deviceId });
-        
-        // TODO: Implement HTTP POST call to /api/v1/terminal/auth
-        // Include payload: { device_id: deviceId, client_version: APP_CONFIG.version, platform: 'tizen' }
-        
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                resolve({
-                    success: true,
-                    message: "Device Authorized",
-                    token: "mocked_jwt_token_auth_xxxxxxxxx",
-                    config: {
-                        heartbeat_interval: 60
-                    }
-                });
-            }, 500);
+    async terminalAuth(deviceParams) {
+        // TerminalAuthBean — fields from APK data-class evidence
+        const bean = {
+            authVersion: '1.0',
+            deviceId:    deviceParams.deviceId,
+            mac:         deviceParams.mac,
+            sn:          deviceParams.sn,
+            platform:    deviceParams.platform,
+            appVersion:  deviceParams.appVersion
+        };
+
+        return this._request('/login', {
+            method: 'POST',
+            body: JSON.stringify(bean)
         });
     }
 
     /**
-     * Authenticate user credentials
-     * @param {string} username 
-     * @param {string} password 
+     * User Login — Phase 2 of the login flow.
+     * Submits user credentials and receives the userToken.
+     *
+     * Bean: LoginBean(accountType=, username=, password=, loginType=)
+     * Evidence: classes.dex toString() signature + /login endpoint string
+     *
+     * @param {string} username
+     * @param {string} password  — discarded immediately after call by AuthManager
+     * @param {string} [termToken] — optional terminal auth token for Authorization header
      */
-    async login(username, password) {
-        this._log('login', { username });
+    async login(username, password, termToken) {
+        // LoginBean — fields from APK data-class evidence
+        const bean = {
+            accountType: 'subscriber',
+            username,
+            password,
+            loginType: 'account'
+        };
 
-        // TODO: Implement HTTP POST request to /api/v1/user/login
-        // Headers: Authorization: Bearer <terminalAuthToken>
-        // Payload: { username, password }
+        const headers = {};
+        if (termToken) {
+            headers['Authorization'] = `Bearer ${termToken}`;
+        }
 
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                resolve({
-                    success: true,
-                    token: "mocked_user_session_token_yyyyyyy",
-                    user: {
-                        id: 1024,
-                        username: username,
-                        role: "subscriber",
-                        expiration: "2030-12-31T23:59:59Z"
-                    }
-                });
-            }, 600);
+        return this._request('/login', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(bean)
         });
     }
 
     /**
-     * Terminate user session
+     * Implicit session validation via an authenticated portal request.
+     * Evidence: No explicit /validate endpoint found in APK.
+     * Uses /playinfo as a lightweight probe — a 401 response signals expiry.
+     *
+     * @param {string} userToken
      */
-    async logout() {
-        this._log('logout');
-
-        // TODO: Implement HTTP POST request to /api/v1/user/logout
-        // Headers: Authorization: Bearer <userToken>
-
-        return Promise.resolve({ success: true });
+    async validateSession(userToken) {
+        return this._request('/playinfo', {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${userToken}` }
+        });
     }
 
     /**
-     * Fetch Home page recommendations and category lists
+     * Local-only logout — no remote endpoint found in APK.
+     * This is a no-op placeholder; the real purge happens in AuthManager.
+     * Kept for API compatibility with existing tests.
      */
+    async logout(_userToken) {
+        // Evidence: No /logout route found in APK string pool.
+        // Logout is local-only: AuthManager.clearLocalSession().
+        console.log('[AUTH-CLIENT] Logout: local-only (no remote endpoint).');
+        return Promise.resolve({ ok: true });
+    }
+
+    // ── Data API stubs (preserved for future phases) ──────────────────────────
+
     async getHome() {
-        this._log('getHome');
-
-        // TODO: Implement HTTP GET request to /api/v1/home
-        
         return Promise.resolve({
             hero_banner: {
                 id: 1,
-                title: "Destacado: Xuper 4K HDR Showcase",
-                image: "assets/images/placeholder_banner.jpg",
-                video_url: "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                title: 'Destacado: Xuper 4K HDR Showcase',
+                image: 'assets/images/placeholder_banner.jpg',
+                video_url: 'http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
             },
             categories: [
-                { id: "new_releases", name: "Estrenos VOD", items: [] },
-                { id: "recommended", name: "Recomendados para ti", items: [] }
+                { id: 'new_releases', name: 'Estrenos VOD', items: [] },
+                { id: 'recommended',  name: 'Recomendados para ti', items: [] }
             ]
         });
     }
 
-    /**
-     * Fetch Live TV channels list
-     */
     async getLiveData() {
-        this._log('getLiveData');
-
-        // TODO: Implement HTTP GET request to /api/v1/live/channels
-        
         return Promise.resolve({
             channels: [
-                { id: 101, name: "Xuper 4K Ultra", number: 1, stream_url: "http://mock-live/stream101.m3u8", logo: "" },
-                { id: 102, name: "Hydra HD Live", number: 2, stream_url: "http://mock-live/stream102.m3u8", logo: "" },
-                { id: 103, name: "Samsung Showcase TV", number: 3, stream_url: "http://mock-live/stream103.m3u8", logo: "" }
+                { id: 101, name: 'Xuper 4K Ultra',       number: 1, stream_url: 'http://mock-live/stream101.m3u8', logo: '' },
+                { id: 102, name: 'Hydra HD Live',         number: 2, stream_url: 'http://mock-live/stream102.m3u8', logo: '' },
+                { id: 103, name: 'Samsung Showcase TV',   number: 3, stream_url: 'http://mock-live/stream103.m3u8', logo: '' }
             ]
         });
     }
 
-    /**
-     * Authenticate playback request for a live channel
-     * @param {number} channelId 
-     */
-    async startPlayLive(channelId) {
-        this._log('startPlayLive', { channelId });
-
-        // TODO: Implement HTTP POST to /api/v1/live/play
-        // Payload: { channel_id: channelId }
-        
+    async startPlayLive(_channelId) {
         return Promise.resolve({
             success: true,
-            stream_url: "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-            drm: {
-                type: "none" // Later can be "widevine" or "playready"
-            }
+            stream_url: 'http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+            drm: { type: 'none' }
         });
     }
 
-    /**
-     * Fetch VOD row content list
-     * @param {string} columnId 
-     */
     async getColumnContents(columnId) {
-        this._log('getColumnContents', { columnId });
-
-        // TODO: Implement HTTP GET to /api/v1/vod/columns/${columnId}
-
         return Promise.resolve({
             column_id: columnId,
             items: [
-                { id: 201, title: "Sears HDR Demo Movie", type: "movie", url: "http://mock-vod/201" },
-                { id: 202, title: "Nature UHD Showcase", type: "movie", url: "http://mock-vod/202" }
+                { id: 201, title: 'Sears HDR Demo Movie', type: 'movie', url: 'http://mock-vod/201' },
+                { id: 202, title: 'Nature UHD Showcase',  type: 'movie', url: 'http://mock-vod/202' }
             ]
         });
     }
 
-    /**
-     * Authenticate playback request for a VOD item
-     * @param {number} vodId 
-     */
-    async startPlayVOD(vodId) {
-        this._log('startPlayVOD', { vodId });
-
-        // TODO: Implement HTTP POST to /api/v1/vod/play
-        // Payload: { vod_id: vodId }
-
+    async startPlayVOD(_vodId) {
         return Promise.resolve({
             success: true,
-            stream_url: "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-            drm: {
-                type: "none"
-            }
+            stream_url: 'http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
+            drm: { type: 'none' }
         });
     }
 
-    /**
-     * Fetch Electronic Program Guide schedule for a list of channel IDs
-     * @param {number[]} channelIds 
-     * @param {string} startTime - ISO string
-     * @param {string} endTime - ISO string
-     */
     async getProgram(channelIds, startTime, endTime) {
-        this._log('getProgram', { channelIds, startTime, endTime });
-
-        // TODO: Implement HTTP GET/POST request to fetch program schedules
-        
         return Promise.resolve({
             programs: {
-                101: [
-                    { id: 5001, title: "Noticias Xuper", start: startTime, end: endTime, description: "Noticiero matutino principal." }
-                ],
-                102: [
-                    { id: 5002, title: "Hydra Deportes", start: startTime, end: endTime, description: "Resumen de la jornada." }
-                ]
+                101: [{ id: 5001, title: 'Noticias Xuper',  start: startTime, end: endTime, description: 'Noticiero matutino.' }],
+                102: [{ id: 5002, title: 'Hydra Deportes', start: startTime, end: endTime, description: 'Resumen de jornada.' }]
             }
         });
     }
 
-    /**
-     * Send heartbeat tracking log to keep session alive
-     */
     async heartbeat() {
-        this._log('heartbeat');
-
-        // TODO: Implement lightweight HTTP POST to /api/v1/session/heartbeat
-
-        return Promise.resolve({ status: "alive" });
+        return Promise.resolve({ status: 'alive' });
     }
 }
 

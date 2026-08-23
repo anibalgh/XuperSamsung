@@ -54,10 +54,81 @@ class StorageManagerClass {
     }
 
     /**
+     * Store sensitive data securely (encrypted via keymanager on TV, normal localStorage on PC)
+     */
+    saveSecure(key, value) {
+        try {
+            const serialized = JSON.stringify(value);
+            if (typeof tizen !== 'undefined' && tizen.keymanager) {
+                // TV Native Secure Storage
+                tizen.keymanager.saveData(this.prefix + key, serialized);
+                return true;
+            } else {
+                // Web / PC Fallback
+                return this.save(key, value);
+            }
+        } catch (e) {
+            console.error(`[StorageManager] Failed to save secure key "${key}":`, e);
+            return false;
+        }
+    }
+
+    /**
+     * Retrieve sensitive data
+     */
+    getSecure(key, defaultValue = null) {
+        try {
+            if (typeof tizen !== 'undefined' && tizen.keymanager) {
+                // TV Native Secure Retrieval
+                const data = tizen.keymanager.getData(this.prefix + key);
+                if (data === null || data === undefined) return defaultValue;
+                return JSON.parse(data);
+            } else {
+                // Web / PC Fallback
+                return this.get(key, defaultValue);
+            }
+        } catch (e) {
+            // keymanager throws NotFoundError if alias doesn't exist, handle safely
+            return defaultValue;
+        }
+    }
+
+    /**
+     * Remove sensitive data
+     */
+    removeSecure(key) {
+        try {
+            if (typeof tizen !== 'undefined' && tizen.keymanager) {
+                tizen.keymanager.removeData(this.prefix + key);
+                return true;
+            } else {
+                return this.remove(key);
+            }
+        } catch (e) {
+            console.error(`[StorageManager] Failed to remove secure key "${key}":`, e);
+            return false;
+        }
+    }
+
+    /**
      * Clear all application storage keys
      */
     clear() {
         try {
+            // Clear secure keys in Tizen keymanager if possible
+            if (typeof tizen !== 'undefined' && tizen.keymanager) {
+                try {
+                    const aliases = tizen.keymanager.getDataAliasList();
+                    aliases.forEach(alias => {
+                        if (alias.startsWith(this.prefix)) {
+                            tizen.keymanager.removeData(alias);
+                        }
+                    });
+                } catch (e) {
+                    // ignore keymanager list/clear exceptions
+                }
+            }
+            
             // Only clear keys belonging to our prefix to avoid touching other widget data
             const keysToRemove = [];
             for (let i = 0; i < localStorage.length; i++) {

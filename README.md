@@ -78,6 +78,7 @@ xuper-samsung/
 │   ├── layout.css             # Estructuras de simulator bezel y tizen viewport
 │   └── components.css         # Diseños de botones, tarjetas de menú, debug overlays
 ├── docs/
+│   ├── APPS2SAMSUNG.md        # Guía de sideloading con la app externa Apps2Samsung
 │   ├── ARCHITECTURE.md        # Detalle de capas y responsabilidades de diseño
 │   ├── DEVELOPMENT.md         # Guía de ejecución del servidor local y mandos
 │   └── TIZEN_SETUP.md         # Guía completa de SDK, empaquetado y subida a TV
@@ -99,6 +100,10 @@ xuper-samsung/
 │       ├── FocusManager.js    # Motor de cálculo espacial geométrico de foco
 │       ├── RemoteController.js# Interceptor de keycodes y mandos
 │       └── Router.js          # Enrutador de pantallas SPA y render debug panel
+├── scripts/
+│   ├── generate-icon.js       # Generador de icono binario para Tizen
+│   ├── build-tizen.js         # Script de preparación y empaquetado Tizen
+│   └── validate-wgt.js        # Script de validación estructural del WGT
 ├── views/
 │   ├── splash.html            # Pantalla de carga animada
 │   ├── login.html             # Vista de autenticación simulación
@@ -140,3 +145,42 @@ xuper-samsung/
 Para obtener instrucciones paso a paso sobre cómo instalar Tizen Studio, firmar el paquete digitalmente, habilitar el Modo Desarrollador en la TV e instalar la aplicación mediante la red local usando comandos SDB, lee la guía:
 
 👉 **[docs/TIZEN_SETUP.md](file:///d:/Github/XuperSamsung/docs/TIZEN_SETUP.md)**
+
+---
+
+## 10. Flujo de Construcción y Empaquetado WGT
+
+El proyecto incluye un flujo reproducible de compilación y empaquetado para generar el widget de Tizen:
+
+```text
+Desarrollo
+   ↓
+npm run build:tizen
+   ↓
+XuperSamsung-0.1.0.wgt
+   ↓
+Apps2Samsung (Sideloading)
+   ↓
+Samsung TV Real
+```
+
+### Comandos de Compilación y Validación
+
+1. **Compilar y Empaquetar para Tizen**:
+   ```bash
+   npm run build:tizen
+   ```
+   * Si las herramientas CLI de Tizen están instaladas, compilará y generará `XuperSamsung-0.1.0.wgt` en el directorio raíz.
+   * Si no están disponibles, preparará el directorio `.buildResult/` con todos los recursos limpios del proyecto listos para importación manual o empaquetado externo, y generará los metadatos en `dist/build-info.json`.
+
+2. **Validar la Estructura del WGT**:
+   ```bash
+   npm run validate:wgt
+   ```
+   * Analiza el archivo `.wgt` generado en la raíz como un archivo ZIP.
+   * Valida la presencia de archivos obligatorios (`config.xml`, `index.html`, etc.) y la total ausencia de directorios prohibidos (`node_modules`), certificados o claves privadas (`.p12`, `.pem`), secretos o archivos de entorno.
+   * Devuelve `PASS` o `FAIL` detallado.
+
+Para obtener más información sobre la instalación del WGT a través de Apps2Samsung, lee la guía:
+
+👉 **[docs/APPS2SAMSUNG.md](file:///d:/Github/XuperSamsung/docs/APPS2SAMSUNG.md)**
