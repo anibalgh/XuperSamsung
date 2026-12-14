@@ -14,22 +14,22 @@ Este documento describe las especificaciones técnicas del protocolo de red y au
 ## Backend
 
 ### Base URL
-- **Dinámica / Despachada**: La aplicación **no** utiliza un dominio base estático cableado en el código de forma directa. En su lugar, realiza una resolución inicial contra un servidor de configuración para recibir los hosts principales y de respaldo.
-- **Servidor de Configuración Principal**: `https://yumao.puata.info/cc_info`
-- **Hosts de Portal Recibidos**:
-  - `PORTAL_MAIN` (Servidor principal del portal).
-  - `PORTAL_SECOND` (Servidor secundario/de respaldo).
+- **Dinámica / Despachada**: La aplicación **no** utiliza un único dominio base estático. Los hosts del portal se resuelven por dos vías:
+  1. **Dispatch por push Umeng (accs)**: el servidor entrega los dominios reales en tiempo de ejecución, que se cachean en `SharedPreferences "DomainCache"` (claves `portal_main`, `portal_backup`, …). Esta es la vía primaria en producción.
+  2. **Fallback a string resources 3DES**: empaquetadas en el APK, cifradas con 3DES-ECB (ver sección *Body Encryption*). Se descifran con la llave literal `*&@!6d5d-c483-4720-bb29-785b8f321c^%`.
+- **⚠️ Corrección (D1)**: `https://yumao.puata.info/cc_info` **NO es un resolvedor de portales**. Es el colector de telemetría CCG (wifi/BS/LBS) del SDK `com.uyumao`; la app **descarta** su respuesta (`com.uyumao/d.java` + `k.java`). Ver `docs/TELEMETRY_INVENTORY.md`.
+- **Hosts de portal descifrados de los string resources (D1, verificado vivo)**:
+  - `portal_main` → `fuxok.nguvmqhpk.com`
+  - `portal_backup` → `mptec.dhkrxuzcy.com`
+  - `epg_main` → `vgwbm.uwfyobivh.com` · `epg_backup` → `rokbd.ysrkwctjg.com`
+  - `ad_main` → `yvhcn.hxjebagrv.com` · `bigbee_main` → `eskna.ucpjdhivl.com` · `bigbee_backup` → `ernsm.prxmnvhcy.com`
+  - `notice_main` → `zxiws.tcgwhnvym.com` · `scan_qr_login` → `dfcsq.divqohamz.com` · `upgrade_main` → `jetsb.hgwtqrpmo.com`
+  - Todos resuelven vía Cloudflare. `portal_main`/`portal_backup`/`scan_qr_login` comparten backend de portal.
 
 ### Evidence
-- Presencia del host estático `https://yumao.puata.info/cc_info` y `https://yumao.puata.info/anti_logs` en `classes.dex`.
-- Clase despachadora `com.uyumao.nns.zmd.ZmdManager` (Name Service Dispatcher) en `classes.dex`.
-- Parámetros de logs de red de Retrofit en `classes3.dex`:
-  - `mPortalApi.synchStartPlay(..., HTTPS, PORTAL_MAIN, json)`
-  - `mPortalApi.getNextColumn(..., HTTPS, PORTAL_SECOND, json)`
-- Logs del ciclo de vida del despachador en `classes.dex`:
-  - `--->>> cj_domain读取值：` (Lectura del dominio cacheado).
-  - `--->>> domain下发结果：` (Resultado de entrega de dominios).
-  - `--->>> 发送domain下发请求。` (Envío de petición de dominios).
+- `ib/d.java` (enum portal_main/portal_backup/epg_main…), `ib/c.c()` (DomainCache → fallback resources 3DES), `ib/b.java` (UMDomainHandler: push → DomainCache), `fc/b.java` (3DES-ECB), `dc/a.java`+`ec/c.java` (Base64 custom), `fc/a.java` (hex codec).
+- Llaves 3DES: `*&@!6d5d-c483-4720-bb29-785b8f321c^%` (literal de resources) y metadata `PORTAL_KEY` del manifest (112 hex → clave de sesión).
+- Telemetría cc_info: `com.uyumao/k.java` (XOR position-dependent + gzip), `com.uyumao/d.java` (payload CCG).
 
 ---
 
@@ -39,20 +39,53 @@ Este documento describe las especificaciones técnicas del protocolo de red y au
 - `POST`
 
 ### Endpoint
-- `/login` (Relativo al host dinámico `PORTAL_MAIN`).
+- **Real (D1, verificado vivo)**: `/api/portalCore/v8/login` (relativo al host del portal, p.ej. `https://fuxok.nguvmqhpk.com`).
+- Flujo completo de la app: `snToken` (registro dispositivo) → `login` (auth usuario) → `active` (activación). Endpoints reales bajo `/api/portalCore/`:
+  - `/v3/snToken` — registro de dispositivo (SnTokenBean → SnTokenResult). **Confirmado vivo: `returnCode:"0"`**.
+  - `/v8/login` — login de usuario (LoginBean → LoginResult).
+  - `/v8/active` — activación (→ ActiveResult).
+  - `/v14/getSlbInfo`, `/v15/getSlbInfo` — SLB/streaming.
+  - `/v5/loginOut` — logout remoto (¡existe! corrige la sección Logout más abajo).
+
+### accountType (semántica confirmada vivo, D1)
+El servidor trata cada `accountType` de forma distinta:
+- `"3"`, `"5"`, `"6"` → **lookup de usuario** (devuelven `aaa100003 用户不存在` si no existe).
+- `"7"` → login QR (`aaa100093 qrAuthCodeToken已失效`).
+- `"4"` → `请求参数异常` (param exception).
+- `"0"`,`"1"`,`"2"`,`"8"`,`"9"` → `500 系统内部错误`.
+- La app gestiona los tipos `"1"`,`"2"`,`"3"` (lógica de sesión en `cc/m0.java`).
+
+### Body Encryption (D1 — confirmado contra el servidor real)
+- **Formato wire del body**: `hex(Base64( 3DES-ECB/PKCS5Padding( JSON_UTF8 ) ))`.
+  - `fc/b.java b()` cifra; `dc/b.java` (Base64 encoder) → `fc/a.c()` (hex por char).
+  - `fc/b.java a()` descifra (hex → Base64 → 3DES-ECB).
+- **Clave 3DES**: `DESedeKeySpec(e(llave_string))` donde `e()` = Base64-decode custom (`dc/a.java`) y `DESedeKeySpec` toma los **primeros 24 bytes**.
+- **Clave de sesión `S`**: se deriva del metadata `PORTAL_KEY` del manifest (`k2/b.java g()` → `jb/b/a` → `fc/b/a`). `PORTAL_KEY` (112 hex) → hex-decode → Base64 → 40 bytes → 3DES-descifrar (clave = `e(k1)[:24]`, `k1 = "*&@!6d5d-c483-4720-bb29-785b8f321c^%"`) → **`S = 568e194f-d170-4369-96e8-4a457f641880`** (UUID).
+- **Clave del body**: `e(S)[:24]` = `e7af1ed7de1ffddd7bd3fe37ebdffde9ef3fe1ae39edfeb8…`.
+- **Verificación D1**: con la clave correcta el servidor responde error de negocio (`请求参数异常`/`用户不存在`); con clave incorrecta o plaintext responde `portal200001 版本已停止使用` (falla el parseo). Esto confirma que **el servidor descifra con S**.
+
+### Headers (D1 — interceptor `zb/a.java`)
+- `Content-Type: application/json;charset=utf-8`
+- `apk: com.android.msandroid` (literal fijo, `j7/a.java i()`)
+- `apkVer: 43404` (literal)
+- `spkgVer: <k2.b.k()>` (build-time + SDK + release + language)
+- `userId`, `userIdentity` (solo para la path `dcs/getAddr`, post-login).
 
 ### Evidence
-- Presencia de la cadena `"/login"` como endpoint de servicio relativo en `classes.dex`.
-- Definición de Kotlin Data Class `LoginBean(accountType=` y `LoginResult(returnCode=` en `classes.dex`.
+- Interfaz Retrofit real `sb/b.java` (rutas `{agreement}://{ip}/api/portalCore/...`).
+- `bc/f.java k0()` construye `LoginBean(accountType, userName, password, type, macAddr, areaCode, verificationCode, verificationToken, matadata, signdata, userToken, channel)`.
+- Interceptor de cifrado `zb/c.java` + `wb/c.java` (converter de respuesta con campo `data` cifrado).
+- Probes D1 contra `fuxok.nguvmqhpk.com` (matriz clave correcta/incorrecta/plaintext).
 
 ---
 
 ## Headers
-- `Content-Type: application/json`
-- `Authorization: Bearer <TOKEN>` (Donde el token corresponde al token de terminal o de usuario según corresponda).
+- **Headers reales del portal (D1, interceptor `zb/a.java`)**: `Content-Type: application/json;charset=utf-8`, `apk: com.android.msandroid`, `apkVer: 43404`, `spkgVer: <k2.b.k()>`. El `userToken` **no** viaja en `Authorization` sino dentro del body cifrado (`LoginBean.userToken`).
+- Las cadenas `Authorization`/`Bearer` existen en el DEX pero no se observó su uso en las rutas del portal (posible residuo de otro servicio/SDK).
 
 ### Evidence
-- Cadenas constantes de cabeceras en `classes.dex`: `Authorization`, `Bearer`, `authToken=`, `deviceToken:`, `main_slb_token=`, `refreshToken=`, `userToken=`.
+- `zb/a.java intercept()` (addHeader apk/apkVer/spkgVer).
+- Cadenas `Authorization`, `Bearer`, `authToken=`, `deviceToken:`, `main_slb_token=`, `refreshToken=`, `userToken=` en `classes.dex`.
 
 ---
 
@@ -71,21 +104,46 @@ Realizado antes de la autenticación de usuario para validar el hardware y la li
 }
 ```
 
-### Estructura de Login de Usuario (Sanitizada)
+### Estructura de Login de Usuario (REAL — D1)
+`LoginBean` (12 campos, serializado a JSON y **cifrado** — ver *Body Encryption*). El interceptor `zb/c.java` añade además los *base params* del dispositivo:
 ```json
 {
-  "username": "<USERNAME>",
-  "password": "<PASSWORD>",
-  "accountType": "<ACCOUNT_TYPE>",
-  "loginType": "<LOGIN_TYPE>"
+  "accountType": "3",
+  "userName": "<USER_NAME>",
+  "password": "<PASSWORD_EN_CLEARTEXT>",
+  "type": "1",
+  "macAddr": "<MAC colon-lowercase>",
+  "areaCode": "",
+  "verificationCode": "",
+  "verificationToken": "",
+  "matadata": "",
+  "signdata": "",
+  "userToken": "",
+  "channel": "default",
+  "loginType": "1",
+  "appLanguage": "es",
+  "apkVersion": "4.34.4",
+  "sysVersion": "<build>_SDK_RELEASE_lang",
+  "appId": "com.android.msandroid",
+  "hardwareInfo": "<Build.HARDWARE>",
+  "model": "<Build.MODEL>",
+  "product": "<Build.PRODUCT>",
+  "cpu": "<Build.CPU_ABI>",
+  "B29": "",
+  "reserve1": "",
+  "portalCode": "",
+  "deviceToken": "",
+  "sn": "",
+  "drmId": "",
+  "sdkVer": 28
 }
 ```
+> **Nota**: `password` viaja **en claro** dentro del JSON cifrado (no hay hash adicional). `matadata`/`signdata` están vacíos por defecto (solo se rellenan en `UniTV U20`).
 
 ### Evidence
-- Reconstruido a partir de fragmentos concatenados por `StringBuilder` en las clases de datos de `classes.dex`:
-  - `TerminalAuthBean(authVersion=`
-  - `LoginBean(accountType=`
-  - Parámetros de campo individuales: `, username=`, `, password=`, `, mac=`, `, sn=`, `, platform=`, `, terminalType=`.
+- `com/request/bean/LoginBean.java` (12 campos) y `bc/f.java k0()` (construcción + base params).
+- Base params: `zb/b.java a()` (loginType, appLanguage, apkVersion, sysVersion, appId, hardwareInfo, model, product, cpu, B29, reserve1, portalCode, deviceToken, sn, drmId, sdkVer).
+- Probes D1 contra el servidor real (accountType 0-9).
 
 ---
 
@@ -100,32 +158,23 @@ Realizado antes de la autenticación de usuario para validar el hardware y la li
 }
 ```
 
-### Estructura de Login de Usuario (Sanitizada)
+### Estructura de Login de Usuario (REAL — D1)
+Envelope de negocio devuelto por todos los endpoints del portal:
 ```json
 {
-  "returnCode": "<RETURN_CODE>",
-  "data": {
-    "userId": "<USER_ID>",
-    "userToken": "<USER_TOKEN>",
-    "userInfo": {
-      "userId": "<USER_ID>",
-      "userName": "<USER_NAME>",
-      "loginTime": "<LOGIN_TIME>",
-      "loginIp": "<LOGIN_IP>",
-      "loginCountry": "<LOGIN_COUNTRY>",
-      "remainingDays": "<REMAINING_DAYS>"
-    }
-  }
+  "returnCode": "0",
+  "errorMessage": "成功",
+  "data": "<hex(Base64(3DES(JSON))>)  // cifrado, ver Body Encryption"
 }
 ```
+- `returnCode: "0"` = éxito. Códigos de error observados (D1, vivo): `1` = 请求参数异常, `500` = 系统内部错误, `aaa100003` = 用户不存在, `portal200001` = 版本已停止使用, `aaa100093` = qrAuthCodeToken已失效.
+- El campo `data` (cuando presente) va **cifrado**: `hex(Base64(3DES-ECB/PKCS5(JSON)))` con la misma clave del body. El converter `wb/c.java` lo descifra y re-inyecta antes de parsear.
+- `LoginResultData` contiene: `accountType, activeTime, appModel, areaCode, areaFlag, authInfoList, availableTime, bindMail, bindMobile, cacheTime, userId, userToken, userInfo, …`.
 
 ### Evidence
-- Reconstruido a partir de los constructores y fragmentos serializados de `classes.dex`:
-  - `TerminalAuthResult(returnCode=`
-  - `LoginResult(returnCode=`
-  - `LoginResultData(userId=`
-  - `UserInfo(userId=`
-  - Fragmentos de campos: `, userToken=`, `, remainingDays=`, `, loginCountry=`, `, loginIp=`.
+- `com/request/result/LoginResult.java`, `LoginResultData.java`, `BaseResult.java`.
+- Converter de respuesta `wb/c.java` (descifrado del campo `data`).
+- Probes D1 (snToken → `returnCode:"0"` + `data` descifrado = `{"snToken":"<uuid>","isNew":"0"}`).
 
 ---
 
@@ -146,10 +195,12 @@ Realizado antes de la autenticación de usuario para validar el hardware y la li
 ---
 
 ## Logout
-- **Local**: La aplicación destruye las credenciales y tokens guardados en la memoria y caché local del dispositivo. Si bien existe un data class de control (`LogoutBean(userId=`), no se identificó una ruta de red explícita de desautorización (ej. `/logout`), indicando una invalidación local silenciosa.
+- **Remoto (corregido D1)**: existe el endpoint `/api/portalCore/v5/loginOut` (interfaz `sb/b.java`, método `f` → `LoginResult`). La app también destruye credenciales/tokens locales. El data class de control es `LogoutBean(userId=`.
+- **⚠️ Corrección**: versiones anteriores de este doc afirmaban que el logout era solo local; el endpoint remoto `/v5/loginOut` sí está presente en la interfaz Retrofit.
 
 ### Evidence
-- Ausencia del endpoint `/logout` o similares en las cadenas de texto del pool del APK.
+- `sb/b.java:282` `@o("{agreement}://{ip}/api/portalCore/v5/loginOut") Observable<LoginResult> f(...)`.
+- `com/request/bean/LogoutBean.java` (`userId=`).
 
 ---
 
