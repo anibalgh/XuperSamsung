@@ -30,7 +30,7 @@ export class MockPlayer {
         this.videoEl.style.backgroundColor = '#000000';
         this.videoEl.style.zIndex = '1';
         this.videoEl.style.display = 'none'; // Hide by default until opened/played
-        
+
         // Setup standard HTML5 listeners and translate them to Tizen AVPlay API signatures
         this.videoEl.addEventListener('loadstart', () => {
             console.log('[MockPlayer] Loading stream...');
@@ -80,7 +80,7 @@ export class MockPlayer {
         if (!this.videoEl) {
             this.createVideoElement();
         }
-        
+
         // Append video element to the player container in the viewport if it exists
         const viewport = document.getElementById('app-viewport');
         if (viewport && !document.getElementById('xuper-mock-player')) {

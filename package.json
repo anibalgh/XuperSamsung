@@ -14,8 +14,11 @@
     "test:appstate": "node tests/app-state.test.mjs",
     "test:client": "node tests/portal-client.test.mjs",
     "test:build": "node tests/build.test.mjs",
+    "test:focus": "node tests/focus-manager.test.mjs",
+    "test:router": "node tests/router.test.mjs",
+    "test:storage": "node tests/storage-manager.test.mjs",
     "check:security": "bash scripts/check-security-gates.sh",
-    "test": "npm run test:auth && npm run test:portal && npm run test:server && npm run test:appstate && npm run test:client && npm run test:build"
+    "test": "npm run test:auth && npm run test:portal && npm run test:server && npm run test:appstate && npm run test:client && npm run test:build && npm run test:focus && npm run test:router && npm run test:storage"
   },
   "author": "Antigravity",
   "license": "ISC"

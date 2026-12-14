@@ -4,29 +4,29 @@
     --bg-main: #0c0c14;
     --bg-surface: #171725;
     --bg-surface-hover: #232338;
-    
+
     --primary-color: #5d59eb;
     --primary-gradient: linear-gradient(135deg, #5d59eb 0%, #3b37b3 100%);
     --accent-color: #ffb81c; /* Samsung Smart Hub Amber Gold */
     --accent-gradient: linear-gradient(135deg, #ffe259 0%, #ffa751 100%);
-    
+
     --text-primary: #ffffff;
     --text-secondary: #a0a0c0;
     --text-muted: #5e5e7a;
     --text-active: #ffb81c;
-    
+
     --border-color: rgba(255, 255, 255, 0.08);
     --border-focused: #ffb81c;
-    
+
     /* Box Shadows & Glows */
     --focus-shadow: 0 0 15px rgba(255, 184, 28, 0.6);
     --glow-primary: 0 0 20px rgba(93, 89, 235, 0.4);
-    
+
     /* Layout Sizes (scaled to 1080p canvas) */
     --tv-width: 1920px;
     --tv-height: 1080px;
     --sidebar-width: 320px;
-    
+
     /* Typography */
     --font-size-xs: 18px;
     --font-size-sm: 22px;
@@ -34,12 +34,12 @@
     --font-size-lg: 32px;
     --font-size-xl: 40px;
     --font-size-xxl: 64px;
-    
+
     /* Transition times for smooth TV micro-animations */
     --transition-fast: 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
     --transition-normal: 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
     --transition-slow: 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
-    
+
     /* Border Radius */
     --radius-sm: 6px;
     --radius-md: 12px;

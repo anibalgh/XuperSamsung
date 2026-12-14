@@ -83,7 +83,7 @@ Tizen Studio utiliza una herramienta de consola llamada `sdb` para comunicarse c
 
 Una vez establecida la conexión y configurados los certificados:
 
-1.  Abre [config/app.config.js](file:///d:/Github/XuperSamsung/config/app.config.js) y ajusta los valores de producción:
+1.  Abre [config/app.config.js](../config/app.config.js) y ajusta los valores de producción:
     ```javascript
     runtimeMode: "tizen",
     showSimulator: false

@@ -128,8 +128,8 @@ const buildInfo = {
 };
 
 fs.writeFileSync(
-    path.join(DIST_DIR, 'build-info.json'), 
-    JSON.stringify(buildInfo, null, 2), 
+    path.join(DIST_DIR, 'build-info.json'),
+    JSON.stringify(buildInfo, null, 2),
     'utf8'
 );
 console.log('[Build] dist/build-info.json written.');
@@ -155,7 +155,7 @@ if (tizenCliAvailable) {
     try {
         console.log('[Build] Running tizen build-web...');
         execSync(`tizen build-web -o "${BUILD_DIR}" "${BUILD_DIR}"`, { stdio: 'inherit' });
-        
+
         console.log('[Build] Running tizen package...');
         // Note: We are packaging without a certificate to generate an UNSIGNED WGT.
         // Users can sign it later.

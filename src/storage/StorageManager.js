@@ -9,8 +9,8 @@ class StorageManagerClass {
 
     /**
      * Store a value under a key (objects are JSON-serialized)
-     * @param {string} key 
-     * @param {*} value 
+     * @param {string} key
+     * @param {*} value
      */
     save(key, value) {
         try {
@@ -25,8 +25,8 @@ class StorageManagerClass {
 
     /**
      * Retrieve a value by key
-     * @param {string} key 
-     * @param {*} [defaultValue] 
+     * @param {string} key
+     * @param {*} [defaultValue]
      */
     get(key, defaultValue = null) {
         try {
@@ -41,7 +41,7 @@ class StorageManagerClass {
 
     /**
      * Remove a stored key
-     * @param {string} key 
+     * @param {string} key
      */
     remove(key) {
         try {
@@ -128,7 +128,7 @@ class StorageManagerClass {
                     // ignore keymanager list/clear exceptions
                 }
             }
-            
+
             // Only clear keys belonging to our prefix to avoid touching other widget data
             const keysToRemove = [];
             for (let i = 0; i < localStorage.length; i++) {

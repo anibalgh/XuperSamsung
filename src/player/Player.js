@@ -23,13 +23,13 @@ class PlayerFacade {
             console.log('[PlayerFacade] Selecting PC Mock HTML5 Player');
             this.activePlayer = new MockPlayer();
         }
-        
+
         this.activePlayer.initialize();
     }
 
     /**
      * Loads a stream URL into the player pipeline
-     * @param {string} url 
+     * @param {string} url
      */
     open(url) {
         console.log('[PlayerFacade] Opening stream URL:', url);
@@ -66,7 +66,7 @@ class PlayerFacade {
 
     /**
      * Seek to a position
-     * @param {number} timeMs 
+     * @param {number} timeMs
      */
     seek(timeMs) {
         this.activePlayer.seek(timeMs);
@@ -74,10 +74,10 @@ class PlayerFacade {
 
     /**
      * Sets the coordinate window for video rendering (vital for picture-in-picture or resizing)
-     * @param {number} x 
-     * @param {number} y 
-     * @param {number} w 
-     * @param {number} h 
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
      */
     setDisplayArea(x, y, w, h) {
         console.log(`[PlayerFacade] Setting video position: x=${x}, y=${y}, w=${w}, h=${h}`);
@@ -86,7 +86,7 @@ class PlayerFacade {
 
     /**
      * Binds progress, buffering and error listeners
-     * @param {Object} listener 
+     * @param {Object} listener
      */
     setListener(listener) {
         this.activePlayer.setListener(listener);

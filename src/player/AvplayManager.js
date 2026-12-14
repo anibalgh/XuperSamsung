@@ -29,12 +29,12 @@ export class AvplayManager {
 
     /**
      * Set active video stream URL
-     * @param {string} url 
+     * @param {string} url
      */
     open(url) {
         this.url = url;
         console.log('[AvplayManager] Open stream URL:', url);
-        
+
         if (!this.avplay) {
             console.error('[AvplayManager] Cannot call open. webapis.avplay is missing.');
             return;
@@ -43,7 +43,7 @@ export class AvplayManager {
         try {
             // Close any active player instance first to release buffers
             this.avplay.close();
-            
+
             // Open the new URL. The third parameter can specify options like cookies or user-agents
             this.avplay.open(url);
             console.log('[AvplayManager] avplay.open completed');
@@ -121,7 +121,7 @@ export class AvplayManager {
 
     /**
      * Seek player head
-     * @param {number} timeMs 
+     * @param {number} timeMs
      */
     seek(timeMs) {
         console.log('[AvplayManager] Seek to (ms):', timeMs);
@@ -140,10 +140,10 @@ export class AvplayManager {
 
     /**
      * Defines video viewport coordinate box
-     * @param {number} x 
-     * @param {number} y 
-     * @param {number} w 
-     * @param {number} h 
+     * @param {number} x
+     * @param {number} y
+     * @param {number} w
+     * @param {number} h
      */
     setDisplayArea(x, y, w, h) {
         if (!this.avplay) return;
@@ -159,7 +159,7 @@ export class AvplayManager {
 
     /**
      * Setup progress and error callback hooks
-     * @param {Object} listener 
+     * @param {Object} listener
      */
     setListener(listener) {
         this.listener = listener;
@@ -191,7 +191,7 @@ export class AvplayManager {
                     console.log(`[AVPlay Event] Event code ${eventType} received with info: ${eventData}`);
                 }
             };
-            
+
             this.avplay.setListener(mappedListener);
         } catch (e) {
             console.error('[AvplayManager] avplay.setListener failed:', e);

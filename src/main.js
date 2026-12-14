@@ -70,7 +70,7 @@ function startLiveClock() {
             clockEl.innerText = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
         }
     };
-    
+
     updateTime();
     setInterval(updateTime, 1000);
 }

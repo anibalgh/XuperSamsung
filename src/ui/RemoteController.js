@@ -84,7 +84,7 @@ class TizenRemoteAdapter {
 class RemoteControllerManager {
     constructor() {
         this.listeners = {};
-        
+
         // Instantiate adapters, passing a unified event router
         const handleAction = (action) => this.trigger(action);
         this.keyboardAdapter = new KeyboardAdapter(handleAction);
@@ -111,7 +111,7 @@ class RemoteControllerManager {
     /**
      * Router that decides which adapter should handle the physical event.
      * Prevents default behaviors for standard TV controls.
-     * @param {KeyboardEvent} event 
+     * @param {KeyboardEvent} event
      */
     handleKeyEvent(event) {
         let handled = false;
@@ -144,7 +144,7 @@ class RemoteControllerManager {
     /**
      * Subscribes a listener to an abstract action event.
      * @param {string} action - UP, DOWN, LEFT, RIGHT, ENTER, BACK, PLAY, PAUSE, STOP
-     * @param {Function} callback 
+     * @param {Function} callback
      */
     on(action, callback) {
         if (!this.allowedActions.has(action)) {
@@ -159,8 +159,8 @@ class RemoteControllerManager {
 
     /**
      * Unsubscribes a listener.
-     * @param {string} action 
-     * @param {Function} callback 
+     * @param {string} action
+     * @param {Function} callback
      */
     off(action, callback) {
         if (!this.listeners[action]) return;
@@ -169,7 +169,7 @@ class RemoteControllerManager {
 
     /**
      * Triggers event callbacks. Can be called by simulator panel buttons.
-     * @param {string} action 
+     * @param {string} action
      */
     trigger(action) {
         if (!this.allowedActions.has(action)) {

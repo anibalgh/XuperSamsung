@@ -2,6 +2,13 @@
 
 Este documento describe las especificaciones técnicas del protocolo de red y autenticación de la aplicación original portadora, obtenidas mediante auditoría binaria y extracción de la tabla de cadenas de los archivos DEX (`classes.dex`, `classes2.dex`, `classes3.dex`) del APK de referencia.
 
+> **APK de referencia (tarea C3):** `Xuper.Hydra.HDR.4KP.apk` (35 MB) vive **fuera del
+> árbol de trabajo** para no hinchar los clones, en
+> `../xupertv-external/Xuper.Hydra.HDR.4KP.apk` (respecto a la raíz del repo).
+> El patrón `*.apk` está en `.gitignore`; el binario sigue existiendo en el historial
+> git (commits `1273bff` y anteriores). `scripts/inspect-apk-zip.js` lo resuelve vía
+> `$APK_PATH` → directorio externo → raíz del repo.
+
 ---
 
 ## Backend

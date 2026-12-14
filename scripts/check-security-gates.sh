@@ -15,6 +15,11 @@ cd "$(dirname "$0")/.." || exit 1
 
 failures=0
 
+# Known generated artifacts that may live inside scanned directories (all
+# gitignored). The gate script itself contains the gate patterns — excluded to
+# avoid a self-referential false positive.
+GREP_EXCLUDES=(--exclude=check-security-gates.sh --exclude=apk_files_list.txt)
+
 pass() { printf '  PASS  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
@@ -22,9 +27,7 @@ fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 check_absent() {
     local label="$1" pattern="$2"; shift 2
     local hits
-    # The gate script itself contains the patterns and lives in scripts/ —
-    # exclude it to avoid a self-referential false positive.
-    hits=$(grep -r --exclude=check-security-gates.sh -iEl "$pattern" "$@" 2>/dev/null || true)
+    hits=$(grep -r "${GREP_EXCLUDES[@]}" -iEl "$pattern" "$@" 2>/dev/null || true)
     if [ -z "$hits" ]; then
         pass "$label"
     else

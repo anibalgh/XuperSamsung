@@ -22,7 +22,7 @@ if (path.extname(WGT_PATH).toLowerCase() !== '.wgt') {
 
 try {
     const buffer = fs.readFileSync(WGT_PATH);
-    
+
     // Verify ZIP signature PK\x03\x04
     if (buffer[0] !== 0x50 || buffer[1] !== 0x4B || buffer[2] !== 0x03 || buffer[3] !== 0x04) {
         console.error('FAIL: File is not a valid ZIP archive (invalid header signature).');
@@ -94,7 +94,7 @@ try {
     if (!hasJs) errors.push("No JS files found inside 'src/' directory.");
     if (!hasCss) errors.push("No CSS files found inside 'css/' directory.");
     if (!hasAssets) errors.push("Missing 'assets/' folder/icon.");
-    
+
     if (hasNodeModules) errors.push("Contains forbidden 'node_modules/' directory.");
     if (hasCertificates) errors.push("Contains forbidden private certificate files.");
     if (hasSecrets) errors.push("Contains forbidden environment/secrets files.");

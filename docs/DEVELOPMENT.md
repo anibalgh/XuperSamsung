@@ -72,7 +72,7 @@ Puedes interactuar directamente usando tu teclado físico para simular la experi
 
 ## 6. Configuración de Desarrollo y Producción
 
-Toda la configuración del entorno se realiza en el archivo [config/app.config.js](file:///d:/Github/XuperSamsung/config/app.config.js).
+Toda la configuración del entorno se realiza en el archivo [config/app.config.js](../config/app.config.js).
 
 ### Propiedades Principales
 ```javascript
@@ -92,7 +92,7 @@ export const APP_CONFIG = {
 
 ### Cambiar al Modo Tizen
 Para preparar la aplicación y probarla en el emulador de Samsung Tizen o en una TV real:
-1.  Abre [config/app.config.js](file:///d:/Github/XuperSamsung/config/app.config.js).
+1.  Abre [config/app.config.js](../config/app.config.js).
 2.  Cambia `runtimeMode` a `"tizen"` o pon `showSimulator` en `false`.
 3.  Guarda el archivo.
 4.  Recarga tu navegador. Verás que el control remoto lateral desaparece y la pantalla de la TV ocupa el 100% de la ventana de visualización, lista para ser empaquetada.

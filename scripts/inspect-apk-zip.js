@@ -1,9 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const apkPath = path.join(__dirname, '..', 'Xuper.Hydra.HDR.4KP.apk');
-if (!fs.existsSync(apkPath)) {
-    console.error('APK not found');
+// Plan item C3: the reference APK lives OUTSIDE the working tree to keep clones
+// small. Resolution order: $APK_PATH env var → sibling external dir → repo root.
+const APK_NAME = 'Xuper.Hydra.HDR.4KP.apk';
+const candidates = [
+    process.env.APK_PATH,
+    path.join(__dirname, '..', '..', 'xupertv-external', APK_NAME),
+    path.join(__dirname, '..', APK_NAME)
+].filter(Boolean);
+
+const apkPath = candidates.find(p => fs.existsSync(p));
+if (!apkPath) {
+    console.error(`APK not found. Looked in:\n  - ${candidates.join('\n  - ')}\n` +
+        'Place the reference APK in the external folder (or set APK_PATH).');
     process.exit(1);
 }
 

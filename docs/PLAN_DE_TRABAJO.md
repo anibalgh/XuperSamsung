@@ -147,24 +147,25 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 
 ## Lote C — Proceso y calidad
 
-- [ ] **C1. Tests del núcleo UI**
+- [x] **C1. Tests del núcleo UI**
   - `FocusManager` (geometría de foco: lógica pura, muy testeable), `Router` (navegación,
     caché de vistas, cleanup de listeners), `StorageManager` (fallback web/keymanager).
   - Criterio de aceptación: cobertura de los caminos felices y de al menos un caso borde
     por módulo, con el mismo estilo de los tests existentes (assert + runner propio).
 
-- [ ] **C2. Docs con rutas Windows rotas**
-  - README y docs contienen enlaces `file:///d:/Github/...` inválidos en otros sistemas.
-    Convertir a rutas relativas del repo.
-  - Criterio de aceptación: ningún enlace `file:///` absoluto en el repo.
+- [x] **C2. Docs con rutas Windows rotas**
+  - README y docs contenían enlaces absolutos `file:///d:/Github/...` inválidos en
+    otros sistemas. Convertidos a rutas relativas del repo (README, DEVELOPMENT,
+    TIZEN_SETUP).
+  - Criterio de aceptación: ningún enlace `file:///` absoluto en el repo. ✅ (0 ocurrencias).
 
-- [ ] **C3. APK de referencia fuera del árbol de trabajo**
+- [x] **C3. APK de referencia fuera del árbol de trabajo**
   - `Xuper.Hydra.HDR.4KP.apk` (35 MB) hincha clones. Mover a almacenamiento externo o
     git-lfs cuando exista control de versiones recuperado.
   - Criterio de aceptación: el repo de trabajo no incluye el binario; `docs/AUTH_PROTOCOL.md`
     documenta dónde vive.
 
-- [ ] **C4. Convenciones de formato**
+- [x] **C4. Convenciones de formato**
   - `.editorconfig` + reglas mínimas (el proyecto es zero-dependencies; evitar la
     introducción de ESLint/Prettier salvo decisión explícita).
   - Criterio de aceptación: editorconfig presente y aplicado a los archivos existentes.
@@ -195,9 +196,10 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 
 ## Notas de verificación
 
-- Tests: `npm test` (ejecuta las 6 suites: auth, portal, server, appstate, client, build).
-  Individuales: `npm run test:auth`, `test:portal`, `test:server`, `test:appstate`,
-  `test:client`, `test:build`.
+- Tests: `npm test` (ejecuta las 9 suites: auth, portal, server, appstate, client,
+  build, focus, router, storage). Individuales: `npm run test:auth`, `test:portal`,
+  `test:server`, `test:appstate`, `test:client`, `test:build`, `test:focus`,
+  `test:router`, `test:storage`.
 - Build: `npm run build:tizen` (opcionalmente `BUILD_PROFILE=prod`).
 - Compuertas de seguridad: `npm run check:security` (grep de invariantes del
   threat-model). Se ejecutan automáticamente en CI.

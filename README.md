@@ -60,7 +60,7 @@ En lugar de definir manualmente las rutas de enfoque de cada elemento (`up="btn1
 
 ## 6. Modo Depuración en TV (Debug Overlay)
 
-La aplicación incluye un panel flotante de estado en pantalla cuando el parámetro `debug` en [config/app.config.js](file:///d:/Github/XuperSamsung/config/app.config.js) está habilitado. Muestra datos reales del hardware Tizen (modelo, DUID y firmware) o el estado simulado en PC. Este overlay puede ser apagado de forma global en producción.
+La aplicación incluye un panel flotante de estado en pantalla cuando el parámetro `debug` en [config/app.config.js](config/app.config.js) está habilitado. Muestra datos reales del hardware Tizen (modelo, DUID y firmware) o el estado simulado en PC. Este overlay puede ser apagado de forma global en producción.
 
 ---
 
@@ -145,7 +145,7 @@ xuper-samsung/
 
 Para obtener instrucciones paso a paso sobre cómo instalar Tizen Studio, firmar el paquete digitalmente, habilitar el Modo Desarrollador en la TV e instalar la aplicación mediante la red local usando comandos SDB, lee la guía:
 
-👉 **[docs/TIZEN_SETUP.md](file:///d:/Github/XuperSamsung/docs/TIZEN_SETUP.md)**
+👉 **[docs/TIZEN_SETUP.md](docs/TIZEN_SETUP.md)**
 
 ---
 
@@ -184,4 +184,4 @@ Samsung TV Real
 
 Para obtener más información sobre la instalación del WGT a través de Apps2Samsung, lee la guía:
 
-👉 **[docs/APPS2SAMSUNG.md](file:///d:/Github/XuperSamsung/docs/APPS2SAMSUNG.md)**
+👉 **[docs/APPS2SAMSUNG.md](docs/APPS2SAMSUNG.md)**

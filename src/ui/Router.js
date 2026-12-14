@@ -25,7 +25,7 @@ class ViewRouter {
 
     /**
      * Set the DOM element that will act as the viewport.
-     * @param {HTMLElement} viewportElement 
+     * @param {HTMLElement} viewportElement
      */
     setViewport(viewportElement) {
         this.viewport = viewportElement;
@@ -33,7 +33,7 @@ class ViewRouter {
 
     /**
      * Navigates to a specific screen
-     * @param {string} routeName 
+     * @param {string} routeName
      */
     async navigate(routeName) {
         if (!this.routes[routeName]) {
@@ -42,7 +42,7 @@ class ViewRouter {
         }
 
         console.log(`[Router] Navigating to: ${routeName}`);
-        
+
         // Clean up previous view
         this.cleanupCurrentView();
 
@@ -238,13 +238,13 @@ class ViewRouter {
      */
     initLogin() {
         FocusManager.enable();
-        
+
         const loginBtn = document.getElementById('login-submit-btn');
         const formFields = document.getElementById('login-form-fields');
         const statusOverlay = document.getElementById('login-status-overlay');
         const statusText = document.getElementById('login-status-text');
         const errorBanner = document.getElementById('login-error-banner');
-        
+
         const usernameInput = document.getElementById('login-username');
         const passwordInput = document.getElementById('login-password');
 
@@ -404,7 +404,7 @@ class ViewRouter {
      */
     initGeneric(titleName) {
         FocusManager.enable();
-        
+
         const titleEl = document.querySelector('.view-title');
         if (titleEl) {
             titleEl.innerText = titleName;
@@ -421,7 +421,7 @@ class ViewRouter {
 
     /**
      * Displays a temporary notification popup on the screen
-     * @param {string} message 
+     * @param {string} message
      */
     showToast(message) {
         let container = document.getElementById('toast-container');
@@ -443,7 +443,7 @@ class ViewRouter {
 
     /**
      * Displays a blocking modal dialog with OK/Cancel options
-     * @param {string} message 
+     * @param {string} message
      * @param {Function} [onConfirm]
      */
     showModal(message, onConfirm = null) {

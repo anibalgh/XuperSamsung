@@ -17,7 +17,7 @@ class FocusManagerClass {
         RemoteController.on('DOWN', () => this.navigate('DOWN'));
         RemoteController.on('LEFT', () => this.navigate('LEFT'));
         RemoteController.on('RIGHT', () => this.navigate('RIGHT'));
-        
+
         // Handle ENTER by simulating a DOM click
         RemoteController.on('ENTER', () => {
             if (this.currentFocused && this.isEnabled) {
@@ -70,7 +70,7 @@ class FocusManagerClass {
         return candidates.filter(el => {
             // Verify if the element is visible
             const rect = el.getBoundingClientRect();
-            const isVisible = rect.width > 0 && rect.height > 0 && 
+            const isVisible = rect.width > 0 && rect.height > 0 &&
                               window.getComputedStyle(el).display !== 'none' &&
                               window.getComputedStyle(el).visibility !== 'hidden';
             return isVisible;
@@ -79,7 +79,7 @@ class FocusManagerClass {
 
     /**
      * Set focus to a specific element
-     * @param {HTMLElement} element 
+     * @param {HTMLElement} element
      */
     focus(element) {
         if (!this.isEnabled || !element) return;
@@ -92,12 +92,12 @@ class FocusManagerClass {
         this.currentFocused = element;
         this.currentFocused.classList.add('focused');
         this.currentFocused.focus();
-        
+
         // Ensure the element is scrolled into view (useful for long grids/lists)
         this.currentFocused.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-        
+
         console.log('[FocusManager] Element focused:', element.className, element.innerText || element.placeholder || '');
-        
+
         // Notify virtual simulator badge about the currently focused element text
         this.updateSimulatorDebug();
     }
@@ -108,9 +108,9 @@ class FocusManagerClass {
      */
     navigate(direction) {
         if (!this.isEnabled) return;
-        
+
         const focusables = this.getFocusableElements();
-        
+
         // If nothing is focused, start by focusing the first element
         if (!this.currentFocused) {
             this.initFocus();

@@ -1,0 +1,25 @@
+# EditorConfig — convenciones de formato (plan item C4).
+# Proyecto zero-dependencies: los editores consumen este fichero de forma
+# nativa. No se introducen ESLint/Prettier salvo decisión explícita del owner.
+#
+# Convención vigente en el repo:
+#   - JS/CJS/MJS/CSS/HTML: indentación de 4 espacios
+#   - JSON/YAML: indentación de 2 espacios
+#   - LF, UTF-8, newline final, sin whitespace al final (excepto Markdown,
+#     donde dos espacios finales son syntax de salto de línea)
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false

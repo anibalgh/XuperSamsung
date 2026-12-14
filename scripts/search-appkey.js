@@ -16,7 +16,7 @@ const results = [];
 lines.forEach(line => {
     const trimmed = line.trim();
     const lower = trimmed.toLowerCase();
-    
+
     keywords.forEach(k => {
         if (lower.includes(k.toLowerCase())) {
             results.push(trimmed);
