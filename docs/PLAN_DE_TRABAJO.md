@@ -137,7 +137,7 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
   - Criterio de aceptación: documento en la raíz con superficies, invariantes y entradas
     "Wanted / Not wanted", usado como guía por futuras auditorías.
 
-- [ ] **B4. CI con tests + auditoría**
+- [x] **B4. CI con tests + auditoría**
   - Pipeline (GitHub Actions o GitLab CI) que ejecute los tests y la auditoría de seguridad
     conservando el baseline entre ejecutions (los examples del skill security-audit sirven
     de plantilla).
@@ -199,6 +199,10 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
   Individuales: `npm run test:auth`, `test:portal`, `test:server`, `test:appstate`,
   `test:client`, `test:build`.
 - Build: `npm run build:tizen` (opcionalmente `BUILD_PROFILE=prod`).
-- Baseline de la auditoría: generado en el directorio de salida del skill
-  (`security-audit`); conservarlo junto al repo para que la próxima auditoría marque
-  solo lo nuevo.
+- Compuertas de seguridad: `npm run check:security` (grep de invariantes del
+  threat-model). Se ejecutan automáticamente en CI.
+- CI: `.github/workflows/ci.yml` — matriz Node 22/24 (`npm test`) + job de
+  compuertas de seguridad en cada push/PR a `main`.
+- Baseline de la auditoría: versionado en `docs/audit/` (baseline, findings y
+  FINAL-REPORT de diciembre 2026). La próxima auditoría debe conservar estos
+  ficheros y añadir los nuevos con sufijo de fecha (ver `docs/audit/README.md`).
