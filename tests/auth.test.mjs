@@ -1,20 +1,30 @@
 /**
  * tests/auth.test.mjs
  *
- * Unit tests for the AuthManager flow updated for Phase 4.6.
+ * Unit tests for the AuthManager flow — actualizado con el wire D1 real
+ * (docs/AUTH_PROTOCOL.md, sección D1):
  *
- * Changes from previous version:
- *   - Base URL is now set via PortalClient.setBaseUrl() (not PORTAL_CONFIG).
- *   - Terminal auth endpoint is /login (not /api/v1/terminal/auth).
- *   - User login endpoint is /login (not /api/v1/user/login).
- *   - Response token field is userToken (not token) from LoginResultData.
- *   - Session validation endpoint is /playinfo (implicit, not /session/validate).
- *   - Logout is local-only (no remote endpoint in APK).
+ *   - Endpoints reales: /api/portalCore/terminalAuth y /api/portalCore/v8/login.
+ *   - Body de request cifrado: hex(Base64(3DES-ECB/PKCS5(JSON)) — el mock
+ *     fetch DESCIFRA el body con el mismo módulo cripto del port (integración
+ *     de ida y vuelta: PortalClient cifra, el mock descifra y viceversa).
+ *   - Headers de identidad: apk / apkVer / spkgVer.
+ *   - Password transformada: md5hex(pwd+salt)+AES_b64(pwd) — el mock verifica
+ *     que la password del body es exactamente transformPassword().
+ *   - Response envelope {returnCode, data(cifrado)} — el mock CIFRA el data.
+ *   - Logout: remote best-effort /api/portalCore/v5/loginOut (D3) + purge local.
  */
 
 import { AuthManager, AUTH_STATES } from '../src/auth/AuthManager.js';
 import { PortalClient }              from '../src/api/PortalClient.js';
 import { StorageManager }            from '../src/storage/StorageManager.js';
+import { PORTAL_CONFIG }             from '../config/portal.config.js';
+import {
+    deriveSessionKey,
+    encryptBody,
+    decryptDataField,
+    transformPassword
+} from '../src/crypto/portal-crypto.js';
 
 // ── Browser Global Polyfills ──────────────────────────────────────────────────
 
@@ -37,13 +47,33 @@ class MockAbortController {
 }
 globalThis.AbortController = MockAbortController;
 
-// ── Mock fetch ────────────────────────────────────────────────────────────────
+// ── Mock fetch (wire-aware: descifra requests, cifra responses) ──────────────
+
+const S = deriveSessionKey(PORTAL_CONFIG.PORTAL_KEY_HEX);
 
 let mockFetchHandler = null;
 globalThis.fetch = async (url, options) => {
     if (mockFetchHandler) return mockFetchHandler(url, options);
     return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
 };
+
+/** Descifra el body cifrado de un request del PortalClient. */
+function decodeRequestBody(options) {
+    return JSON.parse(decryptDataField(options.body, S));
+}
+
+/** Construye una response JSON con el campo `data` cifrado (envelope real). */
+function wireResponse(dataObj) {
+    return {
+        ok:   true,
+        status: 200,
+        json: async () => ({
+            returnCode: '0',
+            errorMessage: '',
+            data: encryptBody(JSON.stringify(dataObj), S)
+        })
+    };
+}
 
 // ── Test Helpers ──────────────────────────────────────────────────────────────
 
@@ -75,7 +105,7 @@ async function runTest(name, fn) {
     }
 }
 
-// ── Configure PortalClient base URL (replaces PORTAL_CONFIG injection) ────────
+// ── Configure PortalClient base URL ───────────────────────────────────────────
 PortalClient.setBaseUrl('https://api.mock-xuper.com');
 
 // ── Test Suite ────────────────────────────────────────────────────────────────
@@ -85,54 +115,51 @@ async function main() {
     console.log('  Xuper Samsung AuthManager Test Suite');
     console.log('==========================================');
 
-    // ── Test 1: Successful Login (2-phase) ────────────────────────────────────
-    await runTest('Login Success (2-phase: terminal auth + user login)', async () => {
+    // ── Test 1: Successful Login (2-phase, wire D1) ──────────────────────────
+    await runTest('Login Success (2-phase: terminal auth + user login, wire D1)', async () => {
         let terminalAuthCalled = false;
         let userLoginCalled    = false;
+        let identityHeadersOk  = false;
 
         mockFetchHandler = (url, options) => {
-            // Phase 1 — Terminal auth (/login with TerminalAuthBean fields)
-            if (url.includes('/login') && !terminalAuthCalled) {
+            // Phase 1 — Terminal auth: /api/portalCore/terminalAuth
+            if (url.includes('/api/portalCore/terminalAuth') && !terminalAuthCalled) {
                 terminalAuthCalled = true;
-                const body = JSON.parse(options.body);
+                identityHeadersOk = options.headers['apk'] === PORTAL_CONFIG.APK_IDENTITY.pkg &&
+                                    options.headers['apkVer'] === PORTAL_CONFIG.APK_IDENTITY.apkVer &&
+                                    options.headers['spkgVer'] === PORTAL_CONFIG.APK_IDENTITY.spkgVer;
+                const body = decodeRequestBody(options);
                 // TerminalAuthBean must include all required fields
                 assert(!!body.authVersion, 'TerminalAuthBean.authVersion present');
                 assert(!!body.deviceId,   'TerminalAuthBean.deviceId present');
                 assert(!!body.platform,   'TerminalAuthBean.platform present');
-                return {
-                    ok:   true,
-                    status: 200,
-                    json: async () => ({ returnCode: 0, token: 'mock_terminal_token', snToken: 'mock_sn_token' })
-                };
+                return wireResponse({ token: 'mock_terminal_token', snToken: 'mock_sn_token' });
             }
-            // Phase 2 — User login (/login with LoginBean fields)
-            if (url.includes('/login') && terminalAuthCalled) {
+            // Phase 2 — User login: /api/portalCore/v8/login
+            if (url.includes('/api/portalCore/v8/login') && terminalAuthCalled) {
                 userLoginCalled = true;
-                const body = JSON.parse(options.body);
-                assert(body.accountType === 'subscriber', 'LoginBean.accountType = subscriber');
-                assert(body.loginType   === 'account',    'LoginBean.loginType = account');
-                assert(body.username    === 'test_user',  'Username sent correctly');
-                assert(body.password    === 'secret',     'Password sent (never logged)');
-                return {
-                    ok:   true,
-                    status: 200,
-                    json: async () => ({
-                        returnCode: 0,
-                        userToken:  'mock_user_session_token',
-                        userInfo:   { userId: 123, userName: 'test_user', remainingDays: 30 }
-                    })
-                };
+                const body = decodeRequestBody(options);
+                assert(body.accountType !== undefined,  'LoginBean.accountType present');
+                assert(body.loginType   === '1',             'common field loginType = 1 (zb/b.java j())');
+                assert(body.userName    === 'test_user','LoginBean.userName sent correctly');
+                assert(body.password    === transformPassword('secret'),
+                       'Password enviada transformada md5hex+AES_b64 (nunca en claro ni logueada)');
+                return wireResponse({
+                    userToken: 'mock_user_session_token',
+                    userInfo:  { userId: 123, userName: 'test_user', remainingDays: 30 }
+                });
             }
             return { ok: false, status: 404, json: async () => ({}) };
         };
 
         const result = await AuthManager.login('test_user', 'secret');
         assert(result.success === true,                              'AuthManager.login returns success = true');
-        assert(AuthManager.isAuthenticated(),                        'AuthManager state is AUTHENTICATED');
-        assert(terminalAuthCalled,                                   'Terminal auth phase was executed');
-        assert(userLoginCalled,                                      'User login phase was executed');
+        assert(AuthManager.isAuthenticated(),                          'AuthManager state is AUTHENTICATED');
+        assert(terminalAuthCalled,                                      'Terminal auth phase was executed');
+        assert(userLoginCalled,                                          'User login phase was executed');
+        assert(identityHeadersOk,                                         'Identity headers apk/apkVer/spkgVer present');
         const savedToken = StorageManager.getSecure('user_session_token');
-        assert(savedToken === 'mock_user_session_token',             'userToken saved securely');
+        assert(savedToken === 'mock_user_session_token',                  'userToken saved securely');
     });
 
     // ── Test 2: Login Failure (401) ───────────────────────────────────────────
@@ -142,7 +169,7 @@ async function main() {
             callCount++;
             // Phase 1 succeeds
             if (callCount === 1) {
-                return { ok: true, status: 200, json: async () => ({ token: 'term_token' }) };
+                return wireResponse({ token: 'term_token' });
             }
             // Phase 2 fails with 401
             return { ok: false, status: 401, json: async () => ({ error: 'Invalid credentials' }) };
@@ -150,8 +177,8 @@ async function main() {
 
         const result = await AuthManager.login('wrong', 'bad');
         assert(result.success === false,                             'Login returns success = false');
-        assert(AuthManager.isAuthenticated() === false,              'State is not AUTHENTICATED');
-        assert(result.error.includes('Credenciales inválidas'),      'User-friendly error message');
+        assert(AuthManager.isAuthenticated() === false,                 'State is not AUTHENTICATED');
+        assert(result.error.includes('Credenciales inválidas'),         'User-friendly error message');
     });
 
     // ── Test 3: Network Failure ───────────────────────────────────────────────
@@ -160,7 +187,7 @@ async function main() {
 
         const result = await AuthManager.login('test_user', 'pass');
         assert(result.success === false,                             'Login fails on network issue');
-        assert(AuthManager.getState() === AUTH_STATES.ERROR,         'Auth state changes to ERROR');
+        assert(AuthManager.getState() === AUTH_STATES.ERROR,            'Auth state changes to ERROR');
     });
 
     // ── Test 4: Session Restore — Success via /playinfo probe ─────────────────
@@ -177,10 +204,10 @@ async function main() {
         };
 
         const restored = await AuthManager.restoreSession();
-        assert(restored === true,                                    'Session restore returns true');
-        assert(AuthManager.isAuthenticated(),                        'User is authenticated after restore');
+        assert(restored === true,                                       'Session restore returns true');
+        assert(AuthManager.isAuthenticated(),                             'User is authenticated after restore');
         const user = AuthManager.getCurrentUser();
-        assert(user && user.userName === 'restored_user',            'Profile retrieved correctly');
+        assert(user && user.userName === 'restored_user',                 'Profile retrieved correctly');
     });
 
     // ── Test 5: Session Restore — Expired (401 on /playinfo) ─────────────────
@@ -197,30 +224,44 @@ async function main() {
 
         const restored = await AuthManager.restoreSession();
         assert(restored === false,                                        'Session restore returns false');
-        assert(AuthManager.isAuthenticated() === false,                   'User is not authenticated');
-        assert(StorageManager.getSecure('user_session_token') === null,   'Expired tokens are cleared');
+        assert(AuthManager.isAuthenticated() === false,                      'User is not authenticated');
+        assert(StorageManager.getSecure('user_session_token') === null,      'Expired tokens are cleared');
     });
 
-    // ── Test 6: Logout — Local Only ───────────────────────────────────────────
-    await runTest('Logout — Local only (no remote endpoint in APK)', async () => {
+    // ── Test 6: Logout — remote best-effort (D3) + local purge ───────────────
+    await runTest('Logout — remote loginOut best-effort (D3) + local purge', async () => {
         StorageManager.saveSecure('user_session_token', 'valid_token');
         StorageManager.saveSecure('user_profile_data',  { userId: 123 });
         AuthManager.state = AUTH_STATES.AUTHENTICATED;
 
         let remoteLogoutCalled = false;
         mockFetchHandler = (url) => {
-            if (url.includes('/logout')) {
+            if (url.includes('/api/portalCore/v5/loginOut')) {
                 remoteLogoutCalled = true;
-                return { ok: true, status: 200, json: async () => ({}) };
+                return wireResponse({ ok: true });
             }
             return { ok: false, status: 404, json: async () => ({}) };
         };
 
         await AuthManager.logout();
-        // Evidence: no /logout endpoint in APK string pool → must be local only
-        assert(remoteLogoutCalled === false,                              'No remote /logout call (local-only)');
-        assert(AuthManager.isAuthenticated() === false,                   'State set to LOGGED_OUT');
-        assert(StorageManager.getSecure('user_session_token') === null,   'Local tokens cleared');
+        // D3: /v5/loginOut existe en el APK → se llama best-effort; el purge
+        // local es la fuente de verdad y siempre ocurre.
+        assert(remoteLogoutCalled === true,                                 'Remote loginOut called (best-effort)');
+        assert(AuthManager.isAuthenticated() === false,                        'State set to LOGGED_OUT');
+        assert(StorageManager.getSecure('user_session_token') === null,         'Local tokens cleared');
+    });
+
+    // ── Test 7: Logout — purge local aunque el remoto falle ───────────────────
+    await runTest('Logout — local purge proceeds when remote loginOut fails', async () => {
+        StorageManager.saveSecure('user_session_token', 'valid_token');
+        AuthManager.state = AUTH_STATES.AUTHENTICATED;
+
+        // Todo remoto falla (404) — el logout local debe completarse igual.
+        mockFetchHandler = () => ({ ok: false, status: 404, json: async () => ({}) });
+
+        await AuthManager.logout();
+        assert(AuthManager.isAuthenticated() === false,                        'State LOGGED_OUT despite remote failure');
+        assert(StorageManager.getSecure('user_session_token') === null,         'Local tokens cleared despite remote failure');
     });
 
     // ── Summary ───────────────────────────────────────────────────────────────

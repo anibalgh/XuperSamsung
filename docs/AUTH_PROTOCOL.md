@@ -138,7 +138,7 @@ Realizado antes de la autenticación de usuario para validar el hardware y la li
   "sdkVer": 28
 }
 ```
-> **Nota**: `password` viaja **en claro** dentro del JSON cifrado (no hay hash adicional). `matadata`/`signdata` están vacíos por defecto (solo se rellenan en `UniTV U20`).
+> **Nota**: `password` viaja **en claro** dentro del JSON cifrado (no hay hash adicional). ~~Esta nota queda CORREGIDA por la sección D1~~: el app transforma la password (`md5hex(pwd+salt)+AES_b64(pwd)`, ver sección D1) antes de serializarla. `matadata`/`signdata` están vacíos por defecto (solo se rellenan en `UniTV U20`).
 
 ### Evidence
 - `com/request/bean/LoginBean.java` (12 campos) y `bc/f.java k0()` (construcción + base params).
@@ -229,3 +229,50 @@ Envelope de negocio devuelto por todos los endpoints del portal:
 
 ### Evidence
 - Extracción de cadenas de `res/xml/network_security_config.xml`: solo se encontraron los tags estructurales `network-security-config`, `base-config` y `cleartextTrafficPermitted`. No hay elementos `<pin-set>` ni huellas de certificados.
+
+---
+
+## D1 — Verificación en vivo con credenciales reales (emulador Android)
+
+Prueba de extremo a extremo con la cuenta real del usuario (email validado en
+D1; credenciales NO se almacenan en el repo — ver nota final) contra el servicio
+vivo, ejecutada en el AVD `xupertv` (x86_64, API 33) con el APK de referencia
+stripped+stubs JNI:
+
+- **Login REAL exitoso (2 veces en la sesión)**: el app queda con sesión de cuenta real
+  (`key_user_id=688772052`, `Email: alberth***@hotmail.com`, `Password: Set`) y el
+  catálogo LIVE/VOD del portal se carga para la cuenta. El logout vuelve al invitado
+  auto-creado `1029996186` (key_device_id_magis).
+- **Gate de attestation**: un cliente HTTP crudo (Python) con los mismos campos recibe
+  `aaa100003 用户不存在` (at=3/5/6), `500` (at=0/1/2/8/9), `1` (at=4). El portal gatea
+  clientes crudos que no llevan la cadena de attestation del app (`portalCode` emitido por
+  el servidor en el primer arranque — `LoginResultData.portalCodeList` —, `sn`,
+  `deviceToken`, `drmId`, `authCode` de `terminalAuth`). Conclusión D1: el protocolo wire
+  está validado contra el servidor, pero un cliente que no reproduzca la attestation del
+  app no obtiene sesión.
+- **Transformación de password (corrige la nota de la sección Request)**: el app NO envía la
+  password en claro. `k2/b/c.java c()` produce `md5hex(pwd + salt) + AES_b64(pwd)` donde
+  `salt="ntFT65w6itH!lHCPw7D=@qnsFC5adD28"`, AES-ECB/PKCS5 con key `ntFT65w6itH!lHCP`
+  (16 bytes), salida Base64. Verificado: `md5(<pwd real> + salt)` coincide
+  exactamente con el valor cacheado en SP `user_password_new` (truncado a 32
+  chars por `k0()`). El lookup del servidor falla igual con claro o transformado
+  ⇒ el gate no depende de la password sino de la attestation.
+- **Hosts despachados observados en vivo** (vía analítica `domain|DES`, DES-ECB key
+  `okwVTyAW`, `u9/b.java` + `ub/a.java`): `zxiws.tcgwhnvym.com` (notice) y
+  `nxiqj.jgrqyxupl.com` (despachado nuevo); además `zerif.qwcjdungi.com` (adserver).
+  Esos hosts devuelven **403** a clientes con UA de Python y **502** con UA okhttp
+  (están caídos incluso para el propio app: la BD de analítica registró `httpStatus:502`
+  contra ellos).
+- **Tráfico en claro**: `/notice/api/get_notice` y `/api/adserver/v2/get_content` viajan por
+  **HTTP plano** (query `pkg`, `v`, `sn`, `userId`, `language`); el login del portal viaja
+  HTTPS y **omite el proxy del sistema** (anet/HTTPDNS conecta a IP directa), por lo que un
+  proxy global solo captura el tráfico en claro y los CONNECT fallidos.
+- **MITM**: el app rechaza CAs ajenas para servicios Google
+  (`SSLV3_ALERT_CERTIFICATE_UNKNOWN`); no hay pinning del portal pero sí validación de CA del
+  sistema ⇒ sin instalar una CA en el store de sistema no se intercepta el login.
+- **Almacenamiento SP**: `user_name`/`account_type`/`portal_code`/`user_password_new` se
+  guardan con `fc/b/b()` (3DES-ECB/PKCS5; key-string `p()="b700bce0-91c7-47df-a593-747ae941bf34"`
+  vía `dc/a/e()`). La decodificación de esos valores NO se reprodujo fuera del app
+  (longitudes/codificación no cuadran con el pipeline teórico); pendiente si se necesita.
+- **Credenciales**: las credenciales del usuario se usaron solo en runtime del emulador para
+  validar D1; no se escribieron en ficheros del repo. Se recomienda rotarlas tras la prueba.

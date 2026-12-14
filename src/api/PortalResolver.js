@@ -4,18 +4,27 @@ import { StorageManager } from '../storage/StorageManager.js';
 /**
  * PortalResolver.js
  *
- * Responsible for resolving the live portal Base URL from the remote
- * dynamic configuration endpoint (https://yumao.puata.info/cc_info).
+ * Resuelve la Base URL HTTPS del portal Xuper.
  *
- * The endpoint requires the custom HTTP header "appkey" extracted from
- * the original APK manifest (PORTAL_KEY). It responds with a configuration
- * map of domain names that the app uses to determine its PORTAL_MAIN host.
+ * ── D1: cadena de resolución real (docs/AUTH_PROTOCOL.md) ──────────────────
  *
- * Because cc_info is blocked by CORS in a standard browser context, this
- * resolver uses a fallback chain:
- *   1. Try to fetch fresh config from cc_info.
- *   2. On failure, try to use a previously cached valid config (TTL: 24h).
- *   3. If no cache, fall back to PORTAL_CONFIG.API_BASE_URL (manual override).
+ * El app original NO resuelve el portal vía un endpoint HTTP de configuración.
+ * Los hosts del portal llegan despachados por push Alibaba accs y se cachean
+ * en SharedPreferences "DomainCache"; el último recurso estático son los string
+ * resources del APK, cifrados con 3DES (decodificados en el Lote A y
+ * almacenados en PORTAL_CONFIG.FALLBACK_HOSTS).
+ *
+ * La premisa anterior de este fichero (resolver cc_info de yumao.puata.info
+ * como fuente de portales) era incorrecta: cc_info es telemetría CCG, no el
+ * resolver de portales (ver docs/TELEMETRY_INVENTORY.md). Se elimina.
+ *
+ * Cadena de resolución (orden de prioridad):
+ *   1. Override manual PORTAL_CONFIG.API_BASE_URL (HTTPS obligatorio).
+ *   2. Cache persistida válida (TTL 24h) — mecanismo para un futuro
+ *      integración de dispatch (D1: el dispatch real vía push Alibaba accs no
+ *      es reproducible desde un widget Tizen sin el SDK de Alibaba).
+ *   3. Hosts fallback estáticos del APK (FALLBACK_HOSTS.portal_main).
+ *   4. Nada disponible → PORTAL_RESOLUTION_FAILED.
  *
  * States: PORTAL_UNRESOLVED → RESOLVING_PORTAL → PORTAL_READY | PORTAL_ERROR
  */
@@ -27,14 +36,8 @@ const RESOLVER_STATES = {
     PORTAL_ERROR:      'PORTAL_ERROR'
 };
 
-// Configuration for the remote domain resolver.
-// appkey is a non-secret application identifier read from the APK manifest
-// under the PORTAL_KEY meta-data tag. It is sent as an HTTP header.
-const RESOLVER_URL     = 'https://yumao.puata.info/cc_info';
-const RESOLVER_APPKEY  = '346f53476b586674612b4b66324e497a6f726863434832554f6c37597433615275667a582f6e556b634f4b3538304f2b3748567573673d3d';
-const RESOLVER_TIMEOUT = 8000;   // 8 seconds
-const CACHE_KEY        = 'portal_config_cache';
-const CACHE_TTL_MS     = 24 * 60 * 60 * 1000; // 24 hours
+const CACHE_KEY    = 'portal_config_cache';
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 class PortalResolverClass {
     constructor() {
@@ -51,11 +54,11 @@ class PortalResolverClass {
 
     /**
      * Attempts to resolve the active portal configuration.
-     * @param {boolean} [forceFresh=false] — Skip cache and fetch live config.
+     * @param {boolean} [forceFresh=false] — Skip the persisted cache.
      * @returns {Promise<{portalBaseUrl: string, source: string, resolvedAt: number}>}
      */
     async resolve(forceFresh = false) {
-        // Return immediately if already resolved and cache is valid.
+        // Return immediately if already resolved.
         if (!forceFresh && this.state === RESOLVER_STATES.PORTAL_READY && this.portalBaseUrl) {
             console.log('[PORTAL] Using in-memory resolved config.');
             return this._buildResult();
@@ -64,18 +67,20 @@ class PortalResolverClass {
         this._setState(RESOLVER_STATES.RESOLVING_PORTAL);
         console.log('[PORTAL] Resolving portal configuration...');
 
-        // 1. Try live fetch from cc_info
-        try {
-            const liveConfig = await this._fetchLiveConfig();
-            if (liveConfig) {
-                this._applyConfig(liveConfig.url, 'live');
-                return this._buildResult();
-            }
-        } catch (err) {
-            console.warn('[PORTAL] Live config fetch failed:', err.message);
+        // 1. Manual override in portal.config.js (HTTPS obligatorio)
+        const override = PORTAL_CONFIG.API_BASE_URL;
+        if (override && override.toLowerCase().startsWith('https://')) {
+            console.log('[PORTAL] Using manual override (API_BASE_URL).');
+            this._applyConfig(override, 'fallback');
+            return this._buildResult();
+        }
+        if (override) {
+            // Override presente pero inseguro: se ignora con aviso explícito
+            // (nunca se silencian los errores de configuración).
+            console.warn('[PORTAL] API_BASE_URL configurado sin HTTPS — ignorado por seguridad.');
         }
 
-        // 2. Try persisted cache
+        // 2. Persisted cache (TTL 24h)
         if (!forceFresh) {
             const cached = this._loadCache();
             if (cached) {
@@ -85,11 +90,12 @@ class PortalResolverClass {
             }
         }
 
-        // 3. Fallback to manual override in portal.config.js
-        const fallback = PORTAL_CONFIG.API_BASE_URL;
-        if (fallback && fallback.startsWith('https://')) {
-            console.log('[PORTAL] Using fallback config from portal.config.js.');
-            this._applyConfig(fallback, 'fallback');
+        // 3. Hosts fallback estáticos del APK (string resources 3DES, Lote A)
+        const staticHost = PORTAL_CONFIG.FALLBACK_HOSTS && PORTAL_CONFIG.FALLBACK_HOSTS.portal_main;
+        if (staticHost) {
+            const url = `https://${staticHost}`;
+            console.log('[PORTAL] Using static fallback host from APK string resources.');
+            this._applyConfig(url, 'static-fallback');
             return this._buildResult();
         }
 
@@ -99,63 +105,6 @@ class PortalResolverClass {
             'PORTAL_RESOLUTION_FAILED: No se pudo obtener una URL de portal válida. ' +
             'Verifique la conectividad de red o configure API_BASE_URL en config/portal.config.js.'
         );
-    }
-
-    /**
-     * Fetches the dynamic config from the remote resolver endpoint.
-     * This call may fail due to CORS in browser environments.
-     * In Tizen native widget mode, CORS is not applied.
-     */
-    async _fetchLiveConfig() {
-        const controller = new AbortController();
-        const timeoutId  = setTimeout(() => controller.abort(), RESOLVER_TIMEOUT);
-
-        try {
-            console.log('[PORTAL] Contacting configuration server...');
-            const response = await fetch(RESOLVER_URL, {
-                method:  'GET',
-                headers: { 'appkey': RESOLVER_APPKEY },
-                signal:  controller.signal
-            });
-            clearTimeout(timeoutId);
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
-            const data = await response.json();
-
-            // resp_code === 0 means success from this server.
-            if (data && data.resp_code === 0) {
-                // The server returns domain names under keys like "portal_main".
-                // Use portal_main as primary, portal_backup as secondary.
-                const portalMain = data.portal_main || data['portal_main'];
-                if (portalMain) {
-                    const url = portalMain.startsWith('http') ? portalMain : `https://${portalMain}`;
-                    this._validateHttps(url);
-                    this._saveCache(url);
-                    console.log('[PORTAL] Portal configuration resolved from live server.');
-                    return { url };
-                }
-            }
-
-            // If resp_code !== 0, the server requires specific request format or
-            // authorization that this environment cannot provide.
-            // Log the message without exposing internal data.
-            console.warn('[PORTAL] Configuration server returned non-zero resp_code. Using fallback.');
-            return null;
-
-        } catch (err) {
-            clearTimeout(timeoutId);
-            if (err.name === 'AbortError') {
-                throw new Error('Timeout al contactar el servidor de configuración.');
-            }
-            // CORS errors appear as TypeError in browsers.
-            if (err instanceof TypeError) {
-                throw new Error('CORS o red bloqueó el acceso al servidor de configuración. Normal en simulador web.');
-            }
-            throw err;
-        }
     }
 
     /**

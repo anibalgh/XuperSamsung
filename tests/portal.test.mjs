@@ -129,7 +129,10 @@ await test('Uses TTL cache when live fetch fails and cache is valid', async () =
     cfgMod.PORTAL_CONFIG.API_BASE_URL = original;
 });
 
-// Test 3 — Rejects non-HTTPS URLs from fallback config
+// Test 3 — Plain-HTTP override is never applied (HTTPS enforcement).
+// D1: con los hosts fallback estáticos del APK disponibles, una API_BASE_URL
+// insegura se ignora (con aviso) y la resolución continúa por la fuente
+// estática HTTPS — nunca se aplica una URL en claro.
 await test('Rejects plain HTTP URLs from static config (HTTPS enforcement)', async () => {
     globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
 
@@ -139,10 +142,11 @@ await test('Rejects plain HTTP URLs from static config (HTTPS enforcement)', asy
     const original = cfgMod.PORTAL_CONFIG.API_BASE_URL;
     cfgMod.PORTAL_CONFIG.API_BASE_URL = 'http://insecure.example.com';
 
-    await assert.rejects(
-        () => resolver.resolve(),
-        (err) => err.message.includes('PORTAL_RESOLUTION_FAILED') || err.message.includes('HTTPS')
-    );
+    const result = await resolver.resolve();
+    assert.ok(result.portalBaseUrl.startsWith('https://'),
+        'a plain-HTTP override must never become the resolved base URL');
+    assert.ok(!result.portalBaseUrl.includes('insecure.example.com'),
+        'the insecure override host must not appear in the resolved URL');
 
     cfgMod.PORTAL_CONFIG.API_BASE_URL = original;
 });
@@ -180,12 +184,18 @@ await test('Throws PORTAL_RESOLUTION_FAILED when all sources exhausted', async (
     const original = cfgMod.PORTAL_CONFIG.API_BASE_URL;
     cfgMod.PORTAL_CONFIG.API_BASE_URL = '';
 
+    // D1: los hosts fallback estáticos del APK son ahora una fuente más;
+    // se agotan también para ejercitar el camino de error.
+    const originalHosts = cfgMod.PORTAL_CONFIG.FALLBACK_HOSTS.portal_main;
+    cfgMod.PORTAL_CONFIG.FALLBACK_HOSTS.portal_main = '';
+
     await assert.rejects(
         () => resolver.resolve(),
         (err) => err.message.includes('PORTAL_RESOLUTION_FAILED')
     );
 
     cfgMod.PORTAL_CONFIG.API_BASE_URL = original;
+    cfgMod.PORTAL_CONFIG.FALLBACK_HOSTS.portal_main = originalHosts;
 });
 
 // Test 6 — Returns in-memory result on second call (no re-fetch)

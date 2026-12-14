@@ -20,7 +20,7 @@ export const AUTH_STATES = {
  *   PHASE 1 — Terminal Auth (TerminalAuthBean → TerminalAuthResult)
  *   PHASE 2 — User Login    (LoginBean → LoginResultData)
  *   RESTORE — Implicit session validation via authenticated /playinfo request
- *   LOGOUT  — Local-only purge (no remote endpoint in APK)
+ *   LOGOUT  — Remote best-effort /v5/loginOut (D3) + local purge
  *
  * Token security rules:
  *   - Passwords are never stored and never logged (JS strings cannot be
@@ -160,16 +160,19 @@ class AuthManagerClass {
     // ── Logout ────────────────────────────────────────────────────────────────
 
     /**
-     * Logs out the user by purging local session storage.
+     * Logs out the user: remote best-effort + local purge.
      *
-     * Evidence: No remote /logout endpoint found in APK string pool.
-     * Logout is local-only — the remote PortalClient.logout() is a no-op.
+     * D3: el endpoint remoto /api/portalCore/v5/loginOut existe en el APK
+     * (sb/b.java). Se llama best-effort — un fallo remoto NO bloquea el
+     * purge local, que es la fuente de verdad del estado.
      */
     async logout() {
         console.log('[AUTH-MANAGER] Logging out...');
+        const cachedToken = StorageManager.getSecure(this.userTokenKey);
+        await PortalClient.logout(cachedToken || '');
         this.clearLocalSession();
         this._setState(AUTH_STATES.LOGGED_OUT);
-        console.log('[AUTH-MANAGER] Logout complete (local).');
+        console.log('[AUTH-MANAGER] Logout complete (remote best-effort + local purge).');
     }
 
     // ── Session helpers ───────────────────────────────────────────────────────

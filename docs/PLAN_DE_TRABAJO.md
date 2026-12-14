@@ -174,21 +174,29 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 
 ## Lote D — Roadmap de producto (depende del portal real)
 
-- [ ] **D1. Integración real del portal (Phase 2)** — llenar `config/app.config.js`
-  (`api.portal`, `api.backup`, `api.epg`), cablear los data-API y validar el flujo
-  completo contra un portal real.
-  - ⏸ **Bloqueado por:** credenciales de una suscripción real del portal IPTV.
-  - **Preparado:** el cableado dinámico ya existe y funciona por diseño
-    (PortalResolver → cc_info → PortalClient.setBaseUrl → terminalAuth/login);
-    los stubs de data-API están marcados "PHASE 2, NOT WIRED" (tarea A5).
-    Al disponer de credenciales: validar contra portal real y sustituir stubs.
+- [~] **D1. Integración real del portal (Phase 2)** — protocolo wire validado
+  contra el servicio vivo (D1, dic 2026): login REAL exitoso desde el app en el
+  AVD con credenciales reales; cripto 3DES/AES/MD5 porteadas a JS puro con
+  tests KAT (`src/crypto/`, `tests/crypto.test.mjs`); endpoints
+  `/api/portalCore/...` + headers `apk`/`apkVer`/`spkgVer` en
+  `PortalClient._wireRequest`; password transformada
+  (`md5hex(pwd+salt)+AES_b64`); resolvers corregidos (cc_info = telemetría
+  CCG, NO resolver de portales). Pendiente: un cliente crudo del port aún no
+  obtiene sesión porque el portal **gatea por attestation** (cadena
+  portalCode/sn/drmId/authCode que solo reproduce el app); documentado en
+  `docs/AUTH_PROTOCOL.md` sección D1.
+  - ✅ **Desbloqueado (parcial):** credenciales del usuario disponibles y
+    validadas en vivo (2 logins exitosos). El gate de attestation de clientes
+    crudos es el siguiente bloqueador de Phase 2 completa.
 - [ ] **D2. DRM en `AvplayManager`** — Widevine/PlayReady vía AVPlay en hardware real.
   - ⏸ **Bloqueado por:** hardware Tizen real (el simulador web no expone AVPlay
     ni DRM). Preparado: nada posible sin dispositivo.
-- [ ] **D3. Revocación de sesión en logout** — hoy el logout es solo local (diseño
-  heredado del APK); añadir revocación remota si el portal la expone.
-  - ⏸ **Bloqueado por:** saber si el portal expone endpoint de revocación
-    (descubrir con D1). Preparado: el logout local ya está testeado.
+- [~] **D3. Revocación de sesión en logout** — el portal SÍ expone
+    `/api/portalCore/v5/loginOut` (verificado por reversión del APK y smoke
+    test del port). `AuthManager.logout()` ahora hace best-effort remoto +
+    purge local (testeado: el purge local procede aunque el remoto falle).
+    Pendiente: confirmar en vivo contra el portal real que la revocación surte
+    efecto (requiere sesión activa).
 
 ---
 
@@ -207,10 +215,11 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 
 ## Notas de verificación
 
-- Tests: `npm test` (ejecuta las 9 suites: auth, portal, server, appstate, client,
-  build, focus, router, storage). Individuales: `npm run test:auth`, `test:portal`,
-  `test:server`, `test:appstate`, `test:client`, `test:build`, `test:focus`,
-  `test:router`, `test:storage`.
+- Tests: `npm test` (ejecuta las 10 suites: auth, crypto, portal, server,
+  appstate, client, build, focus, router, storage). Individuales:
+  `npm run test:auth`, `test:crypto`, `test:portal`, `test:server`,
+  `test:appstate`, `test:client`, `test:build`, `test:focus`, `test:router`,
+  `test:storage`.
 - Build: `npm run build:tizen` (opcionalmente `BUILD_PROFILE=prod`).
 - Compuertas de seguridad: `npm run check:security` (grep de invariantes del
   threat-model). Se ejecutan automáticamente en CI.
