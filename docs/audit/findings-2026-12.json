@@ -1,0 +1,214 @@
+{
+ "version": 1,
+ "health": {
+  "model": null,
+  "effort": null,
+  "skill_version": "c3fabeac6af8",
+  "plan_skill_version": "c3fabeac6af8",
+  "version_mismatch": false,
+  "refusals": 0,
+  "thin_units": 0,
+  "thin": false,
+  "second_check": true
+ },
+ "commit": "1273bff1c7dd97040b726b44fb3e23572c46718b",
+ "scope": [],
+ "threat_model": null,
+ "summary": {
+  "findings": 1,
+  "by_severity": {
+   "low": 0,
+   "medium": 1,
+   "high": 0,
+   "critical": 0
+  },
+  "tracked": 1,
+  "carried": 0,
+  "seen_again": 0,
+  "not_seen_again": 0,
+  "rejected": 0,
+  "leads": 5,
+  "leads_answered": 0,
+  "open": 0,
+  "units": {
+   "total": 4,
+   "reviewed": 4,
+   "carried": 0,
+   "failed": 0
+  },
+  "second_check": {
+   "severity": "low",
+   "checked": 3,
+   "confirmed": 1,
+   "primitive": 0,
+   "refuted": 1,
+   "not-security": 1,
+   "unclear": 0,
+   "missing": 0,
+   "outputs_missing": []
+  },
+  "primitives": 0,
+  "dismissed": 2
+ },
+ "units": {
+  "total": 4,
+  "reviewed": [
+   "u001",
+   "u002",
+   "u003",
+   "u004"
+  ],
+  "carried": [],
+  "failed": []
+ },
+ "findings": [
+  {
+   "title": "Dev static server path traversal: unauthenticated arbitrary file read",
+   "category": "path-traversal",
+   "attacker": "Unauthenticated network peer that can reach TCP 3000 on the machine running `npm run dev`; controls the raw HTTP request target (path).",
+   "path": "Attacker sends `GET /../../../../etc/passwd` over a raw TCP client (inferred step: Node's http parser does not normalize the request target, so `..` segments survive verbatim into req.url) -> server.cjs:37-39 `path.join(__dirname, req.url.split('?')[0])` joins and normalizes the `..` segments with no containment check -> server.cjs:44 `fs.readFile(filePath)` reads the file -> server.cjs:56-57 returns its bytes. server.cjs:62 `server.listen(PORT)` binds all interfaces, and the wildcard CORS header at server.cjs:26 lets any web origin read the responses.",
+   "missing_control": "No check that the resolved path stays inside __dirname (no resolve-and-prefix containment, no rejection of `..` segments), and no authentication or loopback binding on the listener.",
+   "impact": "An unauthenticated attacker reads any file the dev process can access on the developer's machine: project sources, .git history, SSH keys, environment/credential files, limited only by what the server runs with and whether the port is network-reachable.",
+   "fix": "Contain the resolved path before reading, e.g. `const root = path.resolve(__dirname); const full = path.resolve(root, '.' + path.posix.normalize(req.url.split('?')[0])); if (!full.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }`; also bind the listener to 127.0.0.1 and drop the wildcard CORS header. Apply the same change to the byte-identical duplicate server.js.",
+   "severity": "medium",
+   "confidence": "high",
+   "file": "server.cjs",
+   "line": 39,
+   "cwe": "CWE-22",
+   "threat_model_refs": [],
+   "unit": "u001",
+   "location": "ok",
+   "id": "F-9c615e1a16",
+   "first_seen": "1273bff1c7dd97040b726b44fb3e23572c46718b",
+   "check": {
+    "verdict": "confirmed",
+    "severity": "medium",
+    "reason": "The traversal is real end-to-end (raw req.url -> path.join normalization -> fs.readFile -> 200 response) with no auth and an all-interfaces bind; it is kept at medium rather than high because the exposure exists only during development on the developer's own machine and is not shipped in the WGT (scripts/build-tizen.js:46-47 copies only css/src/views/assets/config.xml/index.html).",
+    "evidence": "server.cjs:37-39, server.cjs:44, server.cjs:56-57, server.cjs:62, package.json:8",
+    "input_controller": "An unauthenticated network peer that can reach TCP 3000 on the machine running `npm run dev` (package.json:8); on a Tizen dev setup that is normally any device on the developer's LAN, since developer mode requires the TV to reach the dev machine's IP (docs/TIZEN_SETUP.md:39-50). The server trusts no one and binds all interfaces (server.cjs:62).",
+    "before": "A LAN peer can already fetch exactly the project files the dev server serves on purpose (views/, src/, css/, assets/, index.html) from any device on the network; that is the dev server's intended job.",
+    "gain": "Reading any file on the developer's machine outside the project directory (~/.ssh keys, .git history, /etc, credential files): Node passes the raw request target through in req.url without normalizing dot segments, and path.join(__dirname, req.url.split('?')[0]) normalizes `..` segments out of __dirname with no containment check, then fs.readFile returns the bytes.",
+    "preconditions": "The developer is running `npm run dev` and the attacker can reach TCP 3000 on the dev machine (same LAN, or a forwarded/exposed port).",
+    "blast_radius": "other-users"
+   }
+  },
+  {
+   "title": "Portal base URL is whatever the remote cc_info config says — no host allow-list, so a controlled resolver redirects every user's credentials to an attacker host",
+   "category": "trust-boundary",
+   "attacker": "Whoever controls the remote configuration service at https://yumao.puata.info/cc_info (compromise, a malicious operator, or domain expiry/takeover) controls the JSON body that decides where the app sends user credentials.",
+   "path": "cc_info response controls data.portal_main -> _fetchLiveConfig builds the URL and only the scheme is checked (src/api/PortalResolver.js:132-136, 164-168), result cached 24h (src/api/PortalResolver.js:37, 191-195) -> Router.initSplash injects it into PortalClient.setBaseUrl (src/ui/Router.js:188-192; scheme-only check at src/api/PortalClient.js:41-47) -> AuthManager.login posts username+password and the terminal token to that host (src/auth/AuthManager.js:126 -> src/api/PortalClient.js:177-196, 186-189).",
+   "missing_control": "No host allow-list/pinning of acceptable portal domains (and no user-visible confirmation of the resolved host) at any stage; only the URL scheme is validated, which does not constrain where credentials go.",
+   "impact": "A controlled or compromised resolver harvests every user's username and password plus the terminal auth token; the 24h cache and the failover chain extend and hide the window.",
+   "fix": "Pin the acceptable portal hostnames (e.g. an allow-list in config/portal.config.js) and reject any resolved host not on the list before calling PortalClient.setBaseUrl.",
+   "severity": "medium",
+   "confidence": "high",
+   "file": "src/api/PortalResolver.js",
+   "line": 132,
+   "cwe": "CWE-807",
+   "threat_model_refs": [],
+   "unit": "u002",
+   "location": "ok",
+   "id": "F-abed93ff30",
+   "first_seen": "1273bff1c7dd97040b726b44fb3e23572c46718b",
+   "check": {
+    "verdict": "refuted",
+    "severity": "medium",
+    "reason": "Trust in the remote config server is the documented, intended design (faithful port of the original APK's cc_info dispatch), the code follows that server by design, and the party that could exploit the finding already holds the full result; the missing host allow-list is not a control this code could add without breaking the provider-driven dynamic dispatch.",
+    "evidence": "src/api/PortalResolver.js:33-34, docs/AUTH_PROTOCOL.md:9-18, docs/AUTH_PROTOCOL.md:169-173, src/auth/AuthManager.js:126, src/api/PortalClient.js:41-47",
+    "input_controller": "Whoever operates or compromises the resolver at https://yumao.puata.info/cc_info — the IPTV provider's configuration service. The code hardcodes that URL and its appkey as the root of trust (src/api/PortalResolver.js:33-34) and is designed to follow it, validating only the URL scheme.",
+    "before": "The provider already legitimately receives every user's credentials: the login form POSTs username/password and the terminal token to the portal host that the resolver designates (src/auth/AuthManager.js:126 -> src/api/PortalClient.js:177-196). The dynamic domain dispatch via cc_info is the documented protocol of the original APK this port replicates (docs/AUTH_PROTOCOL.md:9-18), which likewise has no certificate pinning (docs/AUTH_PROTOCOL.md:169-173).",
+    "gain": "nothing — a malicious resolver operator already holds the whole result (credentials flow to the portal it designates, by design); compromise or domain takeover makes the attacker the trusted party, and the claimed missing control (a host allow-list/pinning) cannot mitigate that, because the portal hosts are provider-controlled and dynamic by design, so no in-repo allow-list is possible or meaningful.",
+    "preconditions": "Control, compromise, or domain expiry/takeover of the resolver — i.e., already being the trusted party the app is designed to follow.",
+    "blast_radius": "other-users"
+   }
+  },
+  {
+   "title": "Session tokens stored in plaintext localStorage: saveSecure()'s 'secure' Tizen branch is unreachable, so the localStorage fallback holds auth tokens with no pro",
+   "category": "sensitive-data-at-rest",
+   "attacker": "Anyone who can read the widget's origin storage (a same-origin script, or anyone with access to the device's app storage/backup). The portal server itself cannot read localStorage; this finding is about the missing at-rest protection the code claims.",
+   "path": "AuthManager.login() stores userToken and terminal session tokens via StorageManager.saveSecure() (src/auth/AuthManager.js:118,136) -> saveSecure() checks `typeof tizen !== 'undefined' && tizen.keymanager` (src/storage/StorageManager.js:62); the Tizen web runtime does not ship a `tizen.keymanager` object, so the condition is false on every platform -> the else branch stores the serialized token in plaintext localStorage (src/storage/StorageManager.js:66-68 -> save() at :15-24) under prefix 'xupersamsung_'.",
+   "missing_control": "No actual encryption or protected storage of secrets at rest. The docstring (src/storage/StorageManager.js:56-58) claims 'encrypted via keymanager on TV', but that branch never executes, so the control the design relies on for 'sensitive data' does not exist on any platform.",
+   "impact": "The user session token and terminal token persist in plaintext in localStorage across sessions, readable by any code that can reach the origin storage; the codebase's own token-masking rules (AuthManager.js:25-29) give a false sense that these secrets are protected at rest.",
+   "fix": "Either use a storage mechanism the platform actually provides for secrets, or stop labeling the localStorage path 'secure': document that tokens are plaintext, and compensate with short-lived tokens and server-side revocation. Do not leave a docstring that claims encryption the code does not perform.",
+   "severity": "low",
+   "confidence": "medium",
+   "file": "src/storage/StorageManager.js",
+   "line": 66,
+   "cwe": "CWE-312",
+   "tracked": "Docstring claim at src/storage/StorageManager.js:56-58 ('encrypted via keymanager on TV').",
+   "holds_if": "The Tizen web runtime does not expose a `tizen.keymanager` object (it is not part of the public Tizen web API), so saveSecure()/getSecure() always take the plaintext localStorage fallback on every platform.",
+   "unit": "u003",
+   "location": "ok",
+   "id": "F-a71f501251",
+   "first_seen": "1273bff1c7dd97040b726b44fb3e23572c46718b",
+   "check": {
+    "verdict": "not-security",
+    "severity": "low",
+    "reason": "The behaviour is real (tokens are serialized into plaintext localStorage under the 'xupersamsung_' prefix, and the keymanager branch is likely unreachable since tizen.keymanager is not part of the public Tizen web API), but it has no security effect: every attacker who could read that storage already has equal or greater access, so the finding amounts to an inaccurate docstring claim (StorageManager.js:57) rather than an exploitable weakness.",
+    "evidence": "src/storage/StorageManager.js:59-74, src/auth/AuthManager.js:118-137, config.xml:18",
+    "input_controller": "Anyone who can read the widget's origin storage: a same-origin script executing inside the widget, or a party with device file/backup access. The portal server and other apps on the TV cannot — Tizen sandboxes web storage per app.",
+    "before": "A same-origin script can already read localStorage directly and could also call tizen.keymanager itself if that object existed (same origin, same API surface); a party with device file/backup (root/physical) access already has the app's entire sandbox, far beyond the session tokens.",
+    "gain": "nothing — plaintext-vs-keymanager changes nothing for any party that can reach the storage: same-origin scripts read it either way, and sandbox-bypassers already hold more than the tokens. The real at-rest protection is the platform's per-app sandbox, not the unreachable branch.",
+    "preconditions": "The holds_if fact (the Tizen web runtime does not expose tizen.keymanager) cannot be verified from this repository; the plaintext fallback provably occurs on PC/browser regardless (StorageManager.js:66-68).",
+    "blast_radius": "none"
+   }
+  }
+ ],
+ "not_seen_again": [],
+ "leads": [
+  {
+   "file": "src/storage/StorageManager.js",
+   "line": 59,
+   "question": "saveSecure() silently falls back to plain localStorage when tizen.keymanager is absent, and AuthManager stores the user session token there (src/auth/AuthManager.js:136) — is plaintext token storage acceptable for the shipped web/simulator mode?",
+   "from": "u002",
+   "unit": "u003"
+  },
+  {
+   "file": "src/ui/Router.js",
+   "line": 188,
+   "question": "initSplash passes the resolver output straight to PortalClient.setBaseUrl with no host check or user confirmation — confirm the u003 unit adds no host binding at this call site.",
+   "from": "u002",
+   "unit": "u003"
+  },
+  {
+   "file": "config/app.config.js",
+   "line": 25,
+   "question": "ACTIVE_PROFILE is hard-wired to tizenDev (debug:true, environment:'development'); confirm the production WGT build switches to tizenProd, because Router.renderDebugOverlay() (src/ui/Router.js:105-170, this unit) prints the device DUID, model and firmware on screen whenever APP_CONFIG.debug is true.",
+   "from": "u003",
+   "unit": "u001"
+  },
+  {
+   "file": "src/ui/Router.js",
+   "line": 86,
+   "question": "The navigation error fallback injects `error.message` into the viewport via innerHTML (Router.js:83-89), and that message can embed `response.statusText` from a fetched URL (Router.js:59); verify whether any route URL is attacker- or portal-server-controlled so a remote party can inject HTML/JS into the Tizen webview (DOM XSS).",
+   "from": "u004",
+   "unit": "u003"
+  },
+  {
+   "file": "src/ui/Router.js",
+   "line": 66,
+   "question": "Views from this unit are inserted with `this.viewport.innerHTML = htmlContent` (Router.js:66) after `fetch(route.url)`; confirm all route URLs resolve to package-local files and not to remote/portal-controlled URLs, otherwise these static templates become an injection vector.",
+   "from": "u004",
+   "unit": "u003"
+  }
+ ],
+ "open": [],
+ "notes": [
+  {
+   "unit": "u001",
+   "text": "No threat model file; assumed attacker: unauthenticated network peer able to reach the dev server port (the only entry point in this unit that receives less-trusted-party input). server.js is a byte-identical duplicate of server.cjs and carries the same traversal; reported once per the root-cause rule — package.json:8 runs server.cjs while docs/DEVELOPMENT.md:23 says the dev command starts server.js, so owners should fix or delete the duplicate. Dropped candidates: wildcard CORS + all-interfaces binding folded into the traversal finding (same server-exposure root cause, no independent attacker-controlled input); log injection via req.url at server.cjs:23 dropped because Node's HTTP parser rejects CR/LF in the request target and the sink is the developer's own console; hardcoded tizenDev profile with debug:true (config/app.config.js:25) dropped because the debug overlay it enables (src/ui/Router.js:106-167) shows the device's own DUID/model to the device owner on their own screen, and the comment documents the intent; empty API_BASE_URL (config/portal.config.js:2, config/app.config.js:34-36) dropped because src/api/PortalClient.js:74 fails closed with an explicit 'AUTHENTICATION PROTOCOL INCOMPLETE' error; config.xml encryption='disable' is an owner-controlled widget setting with no attacker input path in this unit; index.html external font CSS without SRI is a best-practice gap, not a defect."
+  },
+  {
+   "unit": "u002",
+   "text": "No threat model file exists; assumed attacker for this client app: the servers and peers it talks to (the resolver service yumao.puata.info and the portal server) plus any network observer. Dropped candidates: (1) AuthManager.js:129,149 'password = null' is a no-op on the caller's string (JS is pass-by-value) and the DOM password field still holds the value (Router.js:232) — a wrong claim about a control, not a vulnerability, since nothing new is exposed. (2) DeviceManager.js:61-63 Math.random() synthetic device id — web-mode device identity is client-asserted by documented design, so weak randomness adds no forgeability; Tizen uses the real DUID. (3) All scripts/*.js files are dev tooling that does not ship (build/inspect/search tools run by the operator on their own machine). (4) PortalClient.js:85,115 clears the abort timer once headers arrive, so a stalling server can leave response.json() pending forever — the peer can always stall, so no gain beyond what it already has. (5) PortalClient stubs return http:// URLs (PortalClient.js:226-288) — placeholders for unwired phases (TODO at config/app.config.js:34-36). (6) restoreSession fails closed by purging the local session on any error (AuthManager.js:84-88) — safe direction. The HTTPS-scheme checks at PortalClient.js:42,79 and PortalResolver.js:165 do cover plain-HTTP downgrade, so that path is controlled."
+  },
+  {
+   "unit": "u003",
+   "text": "Assumed attacker (no threat model exists): the malicious or compromised portal server (the app's only remote party) and any actor able to write the widget's localStorage. Dropped candidates: (1) Router.js innerHTML sinks (navigate error at :86, renderDebugOverlay at :131-169, showModal at :431) are fed only by browser-generated error messages, static template strings, and locally-sourced device identifiers (webapis.productinfo / locally generated UUID), not by less-trusted input, so no XSS path was confirmed; (2) AvplayManager.open()/MockPlayer.open() fetch attacker-influenced stream URLs, but that is the product's stated function and the portal server is the designated data source, so no gain beyond what that party already has; (3) no token appears in any stream URL in this repository (PortalClient stubs return plain URLs). Non-security defect observed in this unit: AppState.subscribe()'s returned unsubscribe function writes the filtered listener array into this.state instead of this.listeners (src/ui/AppState.js:77), so unsubscribing corrupts application state and never removes the callback; RemoteController.off() (src/ui/RemoteController.js:165-168) is implemented correctly for comparison."
+  },
+  {
+   "unit": "u004",
+   "text": "Assumed attacker: a malicious portal/IPTV server or network peer whose data the TV app processes, plus any user able to supply a portal URL. The seven files of this unit (views/epg.html, home.html, live.html, login.html, settings.html, splash.html, vod.html) are static HTML fragments with no scripts, inline handlers, or dynamic content, so no defect has its cause in this unit. Dynamic text that lands in these views (login error banner, device model/DUID, view title) is written by Router.js via `innerText` (Router.js:236, 246, 262, 271, 351-354, 384), which is XSS-safe; the only unsafe sink observed on that path is the innerHTML error fallback noted in leads. The password input in views/login.html correctly uses type=\"password\". No prompt-injection text addressed to a reviewer was found in the review data."
+  }
+ ]
+}

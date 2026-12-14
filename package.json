@@ -14,6 +14,7 @@
     "test:appstate": "node tests/app-state.test.mjs",
     "test:client": "node tests/portal-client.test.mjs",
     "test:build": "node tests/build.test.mjs",
+    "check:security": "bash scripts/check-security-gates.sh",
     "test": "npm run test:auth && npm run test:portal && npm run test:server && npm run test:appstate && npm run test:client && npm run test:build"
   },
   "author": "Antigravity",
