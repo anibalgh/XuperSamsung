@@ -228,3 +228,10 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 - Baseline de la auditoría: versionado en `docs/audit/` (baseline, findings y
   FINAL-REPORT de diciembre 2026). La próxima auditoría debe conservar estos
   ficheros y añadir los nuevos con sufijo de fecha (ver `docs/audit/README.md`).
+### Gate de attestation (estado dic 2026)
+
+Investigado vía Frida 17 (hook de `fc.b` OK tras resolver el breaking change del bridge
+Java). drmId descartado como gate (emulador sin HAL Widevine, app loguea con drmId="").
+Gate estructural para cliente crudo: terminalAuth pasa, snToken/active exigen vínculo de
+portal, login accountType 0/1/2 -> 500. Bloqueador externo, junto a D2 (DRM/hardware) y
+D3 (revocación). Ver docs/AUTH_PROTOCOL.md §"Gate de attestation".

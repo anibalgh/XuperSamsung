@@ -276,3 +276,26 @@ stripped+stubs JNI:
   (longitudes/codificación no cuadran con el pipeline teórico); pendiente si se necesita.
 - **Credenciales**: las credenciales del usuario se usaron solo en runtime del emulador para
   validar D1; no se escribieron en ficheros del repo. Se recomienda rotarlas tras la prueba.
+
+## Gate de attestation (investigación D1+, dic 2026)
+
+Hallazgos firmes de la investigación del gate que bloquea el login de cliente crudo:
+
+- **Frida 17 (`Java is undefined` no es anti-tamper)**: desde Frida v17 el bridge Java se
+  desacopló del runtime QJS (paquete `frida-java-bridge`); un script crudo vía bindings
+  Python no ve `Java`. Solución: usar el CLI de frida-tools (lo empaqueta) o compilar el
+  agente con `frida-compile` + `import Java from "frida-java-bridge"`. Con el CLI el hook
+  de `fc.b` (cifrado del wire) engancha correctamente.
+- **drmId NO es el gate**: en el AVD no hay HAL Widevine (`UnsupportedSchemeException`),
+  por lo que `c0.s()` captura la excepción y deja el campo vacío; el app manda `drmId=""`
+  y aun así obtiene sesión. El servidor no gatea por drmId en este path. (En Tizen real con
+  PlayReady habría un drmId no vacío, pero eso es D2, hardware.)
+- **Forma del gate**: login crudo accountType 0/1/2 -> `500 系统内部错误`; 3/5/6 ->
+  `用户不存在`; 4 -> `请求参数异常`. El servidor SÍ procesa el request (no hay bloqueo de
+  transporte/JA3/TLS) y revienta en la validación de attestation del usuario real.
+- **terminalAuth pasa desde cliente crudo** (`returnCode=0`); `snToken`/`active` ->
+  `portal100001 门户信息不存在` (falta el vínculo de portal/activation que el app
+  establece en el primer arranque). Estructural.
+- **Conclusión**: el gate es estructural para cliente crudo; defeats requires la attestation
+  exacta que emite el app (capturable sólo si se fuerza su login) o DRM/hardware en Tizen
+  real. Se mantiene como bloqueador externo junto a D2/D3.
