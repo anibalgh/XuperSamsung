@@ -134,6 +134,112 @@ fs.writeFileSync(
 );
 console.log('[Build] dist/build-info.json written.');
 
+// ── Minimal ZIP (STORE) writer ─────────────────────────────────────────────
+// A Tizen web-app .wgt is just a ZIP archive whose root holds the payload
+// (config.xml, index.html, src/, css/, assets/, ...). The official `tizen`
+// CLI is not guaranteed to be present (it ships with Tizen Studio), so we can
+// also emit an UNSIGNED .wgt with a self-contained, zero-dependency ZIP writer
+// (STORE method, no compression). Signing for a physical TV still requires
+// Tizen Studio + an author certificate; this produces a structure-valid WGT.
+function crc32(buf) {
+    let table = crc32.table;
+    if (!table) {
+        table = crc32.table = new Int32Array(256);
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            table[i] = c;
+        }
+    }
+    let crc = -1;
+    for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ table[(crc ^ buf[i]) & 0xFF];
+    return (crc ^ -1) >>> 0;
+}
+
+function collectZipEntries(rootDir) {
+    const out = [];
+    (function walk(abs, rel) {
+        const entries = fs.readdirSync(abs).sort();
+        for (const name of entries) {
+            const absPath = path.join(abs, name);
+            const relPath = rel ? rel + '/' + name : name;
+            const st = fs.statSync(absPath);
+            if (st.isDirectory()) walk(absPath, relPath);
+            else out.push({ relPath, data: fs.readFileSync(absPath) });
+        }
+    })(rootDir, '');
+    return out;
+}
+
+function writeStoreZip(entries) {
+    const chunks = [];
+    const central = [];
+    let offset = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+    const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+
+    for (const e of entries) {
+        const nameBuf = Buffer.from(e.relPath, 'utf8');
+        const crc = crc32(e.data);
+        const size = e.data.length;
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);   // local file header sig
+        local.writeUInt16LE(20, 4);           // version needed
+        local.writeUInt16LE(0x0800, 6);      // flags: UTF-8 names
+        local.writeUInt16LE(0, 8);            // compression: store
+        local.writeUInt16LE(dosTime, 10);
+        local.writeUInt16LE(dosDate, 12);
+        local.writeUInt32LE(crc, 14);
+        local.writeUInt32LE(size, 18);        // compressed size
+        local.writeUInt32LE(size, 22);        // uncompressed size
+        local.writeUInt16LE(nameBuf.length, 26);
+        local.writeUInt16LE(0, 28);           // extra len
+        chunks.push(local, nameBuf, e.data);
+
+        const cd = Buffer.alloc(46);
+        cd.writeUInt32LE(0x02014b50, 0);     // central dir sig
+        cd.writeUInt16LE(20, 4);              // version made by
+        cd.writeUInt16LE(20, 6);              // version needed
+        cd.writeUInt16LE(0x0800, 8);          // flags
+        cd.writeUInt16LE(0, 10);              // compression
+        cd.writeUInt16LE(dosTime, 12);
+        cd.writeUInt16LE(dosDate, 14);
+        cd.writeUInt32LE(crc, 16);
+        cd.writeUInt32LE(size, 20);
+        cd.writeUInt32LE(size, 24);
+        cd.writeUInt16LE(nameBuf.length, 28);
+        cd.writeUInt16LE(0, 30);              // extra
+        cd.writeUInt16LE(0, 32);              // comment
+        cd.writeUInt16LE(0, 34);              // disk start
+        cd.writeUInt16LE(0, 36);              // internal attrs
+        cd.writeUInt32LE(0, 38);              // external attrs
+        cd.writeUInt32LE(offset, 42);         // local header offset
+        central.push(cd, nameBuf);
+        offset += local.length + nameBuf.length + size;
+    }
+
+    const cdBuf = Buffer.concat(central);
+    const cdOffset = offset;
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);       // EOCD sig
+    eocd.writeUInt16LE(0, 4);                 // disk number
+    eocd.writeUInt16LE(0, 6);                 // disk with CD
+    eocd.writeUInt16LE(entries.length, 8);   // entries this disk
+    eocd.writeUInt16LE(entries.length, 10);  // total entries
+    eocd.writeUInt32LE(cdBuf.length, 12);    // CD size
+    eocd.writeUInt32LE(cdOffset, 16);         // CD offset
+    eocd.writeUInt16LE(0, 20);                // comment len
+    return Buffer.concat([...chunks, cdBuf, eocd]);
+}
+
+function writeWgtZip(targetPath) {
+    const entries = collectZipEntries(BUILD_DIR);
+    const buf = writeStoreZip(entries);
+    fs.writeFileSync(targetPath, buf);
+    return entries.length;
+}
+
 // 4. Detect Tizen CLI & Package WGT
 console.log('[Build] Phase 4: Compiling Tizen package...');
 let tizenCliAvailable = false;
@@ -192,14 +298,13 @@ if (tizenCliAvailable) {
     }
 } else {
     console.log('--------------------------------------------------');
-    console.log('WARNING: Tizen Studio CLI tools were not found.');
-    console.log('Missing component: Tizen Studio (tizen CLI command).');
-    console.log('To generate the .wgt package, you must either:');
-    console.log('  1. Install Tizen Studio with TV Extension Tools.');
-    console.log('  2. Add the path "C:\\tizen-studio\\tools\\ide\\bin" to your environment variables.');
-    console.log('  3. Or import the prepared ".buildResult" directory into Tizen Studio IDE.');
+    console.log('NOTE: Tizen Studio CLI was not found in PATH.');
+    console.log('      Using the built-in ZIP packager to emit an UNSIGNED .wgt');
+    console.log('      (structure-valid). Signing for a physical TV still requires');
+    console.log('      Tizen Studio + an author certificate (see docs/TIZEN_SETUP.md).');
     console.log('--------------------------------------------------');
-    console.log('[Build] Project compiled in directory: .buildResult/');
-    console.log('[Build] STATUS: build succeeded (prepared folder) but packaging was skipped.');
+    const targetWgtPath = path.join(PROJECT_ROOT, WGT_FILENAME);
+    const entryCount = writeWgtZip(targetWgtPath);
+    console.log(`[Build] SUCCESS: unsigned WGT generated via ZIP fallback: ${targetWgtPath} (${entryCount} entries)`);
 }
 console.log('==================================================');

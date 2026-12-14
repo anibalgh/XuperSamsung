@@ -235,3 +235,11 @@ Java). drmId descartado como gate (emulador sin HAL Widevine, app loguea con drm
 Gate estructural para cliente crudo: terminalAuth pasa, snToken/active exigen vínculo de
 portal, login accountType 0/1/2 -> 500. Bloqueador externo, junto a D2 (DRM/hardware) y
 D3 (revocación). Ver docs/AUTH_PROTOCOL.md §"Gate de attestation".
+
+### Empaquetado Tizen (dic 2026)
+
+`npm run build:tizen` produce siempre `XuperSamsung-<ver>.wgt`: vía CLI `tizen` si está
+disponible, o mediante el empaquetador ZIP (store) integrado en `scripts/build-tizen.js`
+si no (cero dependencias). `npm run validate:wgt` valida la estructura (config.xml,
+index.html, src/, css/, assets/, sin secretos). El `.wgt` queda sin firmar; la firma para
+TV física requiere Tizen Studio + certificado de autor (D2/hardware).

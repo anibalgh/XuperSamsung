@@ -96,6 +96,9 @@ Una vez establecida la conexión y configurados los certificados:
     *   *(Reemplaza `<Nombre_Del_Perfil_De_Certificado>` por el nombre exacto que le diste en el Certificate Manager).*
 3.  Este comando generará el archivo `XupSamsung.wgt` en el directorio del proyecto.
 
+> [!NOTE]
+> Sin Tizen Studio instalado, `npm run build:tizen` genera igualmente un `.wgt` **sin firmar** usando el empaquetador ZIP (store) integrado en [scripts/build-tizen.js](../scripts/build-tizen.js); la estructura queda validada con `npm run validate:wgt`. La firma para TV física sigue requiriendo Tizen Studio + certificado de autor (sección 2).
+
 ---
 
 ## 6. Instalación y Ejecución en el TV

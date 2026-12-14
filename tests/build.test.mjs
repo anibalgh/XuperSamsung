@@ -91,6 +91,14 @@ await test('BUILD_PROFILE=prod switches the packaged profile to tizenProd', () =
     assert.ok(/const ACTIVE_PROFILE = PROFILES\.tizenProd;/.test(copiedConfig), 'prod build must use tizenProd');
 });
 
+await test('Default build produces a valid ZIP WGT artifact', () => {
+    runBuild();
+    const wgt = path.join(ROOT, `XuperSamsung-${canonicalVersion}.wgt`);
+    assert.ok(fs.existsSync(wgt), 'WGT artifact must be produced by the build');
+    const buf = fs.readFileSync(wgt);
+    assert.strictEqual(buf[0], 0x50, 'WGT must be a ZIP (PK signature)');
+});
+
 await test('BUILD_PROFILE=bogus fails the build with a clear error', () => {
     const res = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-tizen.js')], {
         cwd: ROOT,
