@@ -151,3 +151,24 @@ Dado que Tizen corre sobre un motor basado en WebKit/Chromium, puedes depurar el
 *   **La consola muestra: `sdb: command not found`**:
     *   *Causa*: Las herramientas de Tizen SDK no están añadidas al PATH del sistema de tu computadora.
     *   *Solución*: Añade `C:\tizen-studio\tools` y `C:\tizen-studio\tools\ide\bin` a las variables de entorno de tu sistema, o ejecuta los comandos escribiendo la ruta absoluta.
+
+---
+
+## 9. Despliegue en TV física desde Linux (sdb) — TV actual: 192.168.0.205
+
+Estado verificado (dic 2026): host developer = esta máquina (`192.168.0.250`); TV =
+`192.168.0.205` con Developer Mode ON para esta IP; puerto sdb `26101` abierto.
+
+1. **Tooling**: instalar Tizen Studio (tarball Linux) que incluye `tools/` con `sdb` y
+   `tizen`; añadir al `PATH`. (Sin `sdb` no hay conexión con la TV.)
+2. **Conectar**: `sdb connect 192.168.0.205` y comprobar `sdb devices` (debe listar la TV).
+3. **DUID**: obtener el DUID del TV (Certificate Manager o `sdb`); registrarlo en el
+   perfil de **Distributor Certificate** (hasta 50 dispositivos) — obligatorio para TV retail.
+4. **Firmar**: requiere cuenta Samsung Developer (author + distributor cert). Es una acción
+   del usuario (cuenta/correo); no puede automatizarse sin credenciales.
+5. **Instalar**: `tizen install -n XuperSamsung-<ver>.wgt -t <device>` o vía sdb.
+
+> [!WARNING]
+> Una TV Samsung retail **no** instala `.wgt` sin firmar con un certificado de distribuidor
+> que incluya el DUID del dispositivo. El `.wgt` sin firmar producido por el fallback ZIP
+> solo sirve para validar estructura; el despliegue real exige el paso 4 (cuenta Samsung).
