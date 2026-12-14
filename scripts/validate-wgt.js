@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
+const { getAppVersion } = require('./read-version.cjs');
 
-const WGT_PATH = path.join(__dirname, '..', 'XuperSamsung-0.1.0.wgt');
+// Single source of truth for the version: config/app.config.js.
+const WGT_PATH = path.join(__dirname, '..', `XuperSamsung-${getAppVersion()}.wgt`);
 
 console.log('==================================================');
 console.log('  Xuper Samsung WGT Structural Validator');

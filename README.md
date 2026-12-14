@@ -115,7 +115,8 @@ xuper-samsung/
 ├── index.html                 # Punto de entrada HTML5
 ├── config.xml                 # Descriptor de la aplicación para Tizen Studio
 ├── package.json               # Configuración de scripts Node
-├── server.js                  # Servidor estático local zero-dependencies
+├── server.cjs                 # Servidor estático local zero-dependencies (loopback-only, sin path traversal)
+├── THREAT-MODEL.md            # Modelo de amenazas: superficies, invariantes, riesgos aceptados
 └── README.md                  # Este documento
 ```
 
@@ -157,7 +158,7 @@ Desarrollo
    ↓
 npm run build:tizen
    ↓
-XuperSamsung-0.1.0.wgt
+XuperSamsung-0.2.0.wgt
    ↓
 Apps2Samsung (Sideloading)
    ↓
@@ -170,7 +171,7 @@ Samsung TV Real
    ```bash
    npm run build:tizen
    ```
-   * Si las herramientas CLI de Tizen están instaladas, compilará y generará `XuperSamsung-0.1.0.wgt` en el directorio raíz.
+   * Si las herramientas CLI de Tizen están instaladas, compilará y generará `XuperSamsung-0.2.0.wgt` en el directorio raíz.
    * Si no están disponibles, preparará el directorio `.buildResult/` con todos los recursos limpios del proyecto listos para importación manual o empaquetado externo, y generará los metadatos en `dist/build-info.json`.
 
 2. **Validar la Estructura del WGT**:

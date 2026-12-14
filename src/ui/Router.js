@@ -80,14 +80,36 @@ class ViewRouter {
 
         } catch (error) {
             console.error(`[Router] Navigation failed for route "${routeName}":`, error);
-            this.viewport.innerHTML = `
-                <div style="padding: 50px; text-align: center; color: red;">
-                    <h2>Internal Navigation Error</h2>
-                    <p>${error.message}</p>
-                    <button onclick="window.location.reload()" style="padding: 10px 20px; background: #fff; color: #000; margin-top: 20px;">Reload App</button>
-                </div>
-            `;
+            this.renderNavigationError(error);
         }
+    }
+
+    /**
+     * Render the navigation error box with the DOM API (textContent), never
+     * innerHTML: error messages must not be parsed as HTML even while the
+     * route table is package-local (defense in depth, plan item A6).
+     */
+    renderNavigationError(error) {
+        this.viewport.textContent = '';
+
+        const box = document.createElement('div');
+        box.style.padding = '50px';
+        box.style.textAlign = 'center';
+        box.style.color = 'red';
+
+        const title = document.createElement('h2');
+        title.textContent = 'Internal Navigation Error';
+
+        const message = document.createElement('p');
+        message.textContent = (error && error.message) ? error.message : String(error);
+
+        const reloadBtn = document.createElement('button');
+        reloadBtn.textContent = 'Reload App';
+        reloadBtn.style.cssText = 'padding: 10px 20px; background: #fff; color: #000; margin-top: 20px;';
+        reloadBtn.addEventListener('click', () => window.location.reload());
+
+        box.append(title, message, reloadBtn);
+        this.viewport.append(box);
     }
 
     /**
@@ -298,6 +320,10 @@ class ViewRouter {
      */
     initHome() {
         FocusManager.enable();
+
+        // Show the canonical app version (single source: config/app.config.js)
+        const versionEl = document.getElementById('home-version');
+        if (versionEl) versionEl.innerText = 'v' + APP_CONFIG.version;
 
         // Bind clicks to menu cards
         const cards = document.querySelectorAll('.home-menu-grid .menu-card');

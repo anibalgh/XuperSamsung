@@ -23,7 +23,8 @@ export const AUTH_STATES = {
  *   LOGOUT  — Local-only purge (no remote endpoint in APK)
  *
  * Token security rules:
- *   - Passwords are discarded immediately after the HTTPS call (password = null).
+ *   - Passwords are never stored and never logged (JS strings cannot be
+ *     erased from the caller; the login view is replaced on success).
  *   - Tokens are never logged in full — always masked.
  *   - Tokens are stored only in SecureStorage (Tizen Key Manager / localStorage fallback).
  *   - Tokens are never included in AppState visible fields, debug overlays, or error messages.
@@ -99,7 +100,8 @@ class AuthManagerClass {
      * The password variable is nulled immediately after the HTTPS call.
      *
      * @param {string} username
-     * @param {string} password — will be discarded after network call
+     * @param {string} password — never stored, never logged (JS strings cannot
+     *                          be erased from the caller; see note below)
      * @returns {Promise<{success: boolean, error?: string}>}
      */
     async login(username, password) {
@@ -125,8 +127,11 @@ class AuthManagerClass {
             console.log('[AUTH] Phase 2: User login...');
             const loginResult = await PortalClient.login(username, password, termToken || null);
 
-            // Discard password immediately — never store or log it
-            password = null;
+            // Note: JS strings are passed by value — assigning null to the local
+            // `password` parameter cannot erase the caller's string nor the DOM
+            // field (the Router replaces the login view on success anyway).
+            // The real protections are: the password is never stored (only
+            // tokens are) and never logged (request bodies are masked).
 
             // LoginResultData(userId=, userToken=, userInfo=)
             const userToken = loginResult && (loginResult.userToken || loginResult.token);
@@ -144,8 +149,8 @@ class AuthManagerClass {
             }
 
         } catch (err) {
-            // Guarantee password discard even on error
-            password = null;
+            // JS strings are passed by value: there is nothing to discard here.
+            // The password is never stored and never logged (see login()).
             console.error('[AUTH-MANAGER] Login failed:', err.message);
             this._setState(AUTH_STATES.ERROR);
             return { success: false, error: err.message };

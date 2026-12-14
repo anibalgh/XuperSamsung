@@ -63,6 +63,7 @@ class ApplicationState {
      * Subscribe to changes on a specific state key
      * @param {string} key
      * @param {Function} callback
+     * @returns {Function} unsubscribe function
      */
     subscribe(key, callback) {
         if (!this.listeners.has(key)) {
@@ -70,11 +71,13 @@ class ApplicationState {
         }
         this.listeners.get(key).push(callback);
 
-        // Return unsubscribe function
+        // Return unsubscribe function.
+        // NOTE: the filtered list must replace the entry in this.listeners
+        // (the listener registry), not in this.state (the data store).
         return () => {
             const list = this.listeners.get(key);
             if (list) {
-                this.state[key] = list.filter(cb => cb !== callback);
+                this.listeners.set(key, list.filter(cb => cb !== callback));
             }
         };
     }

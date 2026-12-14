@@ -20,7 +20,7 @@ Para poder servir los templates HTML dinámicos (`views/`) y cargar los scripts 
     ```bash
     npm run dev
     ```
-    *(Este comando inicia `server.js`, el cual es un servidor HTTP minimalista escrito en Node sin dependencias externas).*
+    *(Este comando inicia `server.cjs`, el cual es un servidor HTTP minimalista escrito en Node sin dependencias externas, ligado solo a la interfaz loopback y con contención de ruta contra path traversal).*
 3.  Verás el siguiente mensaje en consola:
     ```text
     ==================================================
@@ -79,7 +79,7 @@ Toda la configuración del entorno se realiza en el archivo [config/app.config.j
 export const APP_CONFIG = {
     environment: "development", // "development" | "production"
     runtimeMode: "web",         // "web" | "tizen"
-    version: "0.1.0",
+    version: "0.2.0",
     debug: true,
     showSimulator: true,        // Muestra/Oculta el control remoto virtual y el marco de TV
     api: {
@@ -99,6 +99,21 @@ Para preparar la aplicación y probarla en el emulador de Samsung Tizen o en una
 
 ### Desactivar Depuración
 Puedes ocultar los logs internos de red y estado poniendo la propiedad `debug` en `false`.
+
+Para los empaques, elige el perfil en tiempo de compilación con la variable de entorno `BUILD_PROFILE`:
+
+- `BUILD_PROFILE=prod` → perfil `tizenProd` (`debug: false`, producción).
+- `BUILD_PROFILE=dev` (o sin definir) → perfil `tizenDev` (`debug: true`, actual por defecto).
+
+El script de build reescribe la línea `ACTIVE_PROFILE` en la copia `.buildResult/config/app.config.js`; el archivo fuente del repositorio no se modifica. Ejemplos:
+
+```bash
+# Linux / macOS
+BUILD_PROFILE=prod npm run build:tizen
+
+# Windows (cmd)
+set BUILD_PROFILE=prod && npm run build:tizen
+```
 
 ---
 

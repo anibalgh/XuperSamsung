@@ -1,4 +1,5 @@
 import { StorageManager } from '../storage/StorageManager.js';
+import { APP_CONFIG } from '../../config/app.config.js';
 
 /**
  * DeviceManager.js
@@ -149,7 +150,7 @@ class DeviceManagerClass {
             mac:        this.getMAC(),
             sn:         this.getSN(),
             platform:   this.getPlatform(),
-            appVersion: appVersion || '0.2.0'
+            appVersion: appVersion || APP_CONFIG.version
         };
     }
 }

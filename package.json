@@ -9,7 +9,12 @@
     "build:tizen": "node scripts/build-tizen.js",
     "validate:wgt": "node scripts/validate-wgt.js",
     "test:auth": "node tests/auth.test.mjs",
-    "test:portal": "node tests/portal.test.mjs"
+    "test:portal": "node tests/portal.test.mjs",
+    "test:server": "node tests/server.test.mjs",
+    "test:appstate": "node tests/app-state.test.mjs",
+    "test:client": "node tests/portal-client.test.mjs",
+    "test:build": "node tests/build.test.mjs",
+    "test": "npm run test:auth && npm run test:portal && npm run test:server && npm run test:appstate && npm run test:client && npm run test:build"
   },
   "author": "Antigravity",
   "license": "ISC"

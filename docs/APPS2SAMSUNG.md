@@ -1,6 +1,6 @@
 # Guía de Instalación Externa — Apps2Samsung
 
-Esta documentación describe cómo instalar la aplicación de Smart TV **Xuper Samsung** (`XuperSamsung-0.1.0.wgt`) utilizando la herramienta externa de sideloading **Apps2Samsung**.
+Esta documentación describe cómo instalar la aplicación de Smart TV **Xuper Samsung** (`XuperSamsung-0.2.0.wgt`) utilizando la herramienta externa de sideloading **Apps2Samsung**.
 
 ---
 
@@ -50,7 +50,7 @@ Una vez generado el WGT y preparado el TV, sigue este procedimiento estándar:
 2.  Ingresa la dirección IP de tu televisor Samsung (puedes consultarla en el menú de red de la TV).
 3.  Establece la conexión. El televisor te mostrará una confirmación o el estado cambiará a conectado.
 4.  Selecciona el archivo `.wgt` generado por el build de Xuper Samsung:
-    *   Ruta por defecto del archivo: `XuperSamsung-0.1.0.wgt` en la raíz del proyecto.
+    *   Ruta por defecto del archivo: `XuperSamsung-0.2.0.wgt` en la raíz del proyecto.
 5.  Inicia la transferencia de instalación.
 6.  La barra de progreso en Apps2Samsung indicará cuando el proceso finalice. La app **Xuper Samsung** se agregará automáticamente al final de la barra Smart Hub (fila de aplicaciones instaladas en la TV).
 7.  Presiona en el icono para iniciar y probar la aplicación en la televisión física.

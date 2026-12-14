@@ -112,7 +112,6 @@ class PortalClientClass {
                 signal: controller.signal
             });
 
-            clearTimeout(timeoutId);
             console.log(`[AUTH-CLIENT] Response: ${response.status}`);
 
             if (!response.ok) {
@@ -122,7 +121,12 @@ class PortalClientClass {
                 throw new Error(`Error de red: HTTP ${response.status}`);
             }
 
-            return await response.json();
+            // Keep the abort timer armed until the body is fully read: a peer
+            // that sends headers and then stalls the body would otherwise hang
+            // response.json() forever (the timeout must cover body reads too).
+            const data = await response.json();
+            clearTimeout(timeoutId);
+            return data;
 
         } catch (error) {
             clearTimeout(timeoutId);
@@ -221,7 +225,12 @@ class PortalClientClass {
         return Promise.resolve({ ok: true });
     }
 
-    // ── Data API stubs (preserved for future phases) ──────────────────────────
+    // ── Data API stubs — PHASE 2, NOT WIRED ─────────────────────────────────
+    // WARNING: no caller exists anywhere in the repository yet (verified by
+    // grep during the telemetry audit). These shapes document the intended
+    // Portal API contract for Phase 2 (see docs/AUTH_PROTOCOL.md and the
+    // TODOs in config/app.config.js). Implement or delete them when wiring
+    // the real portal; do not treat them as working endpoints.
 
     async getHome() {
         return Promise.resolve({

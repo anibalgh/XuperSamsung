@@ -4,6 +4,11 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3000;
 
+// Security: the dev server only serves files inside the project root.
+// Requests are resolved against ROOT and rejected when they escape it
+// (path traversal, e.g. GET /../../../../etc/passwd).
+const ROOT = path.resolve(__dirname);
+
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -16,27 +21,40 @@ const MIME_TYPES = {
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
     '.mp4': 'video/mp4',
-    '.webm': 'video/webm'
+    '.webm': 'video/webm',
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf'
 };
 
 const server = http.createServer((req, res) => {
     console.log(`[DEV SERVER] ${req.method} ${req.url}`);
 
-    // CORS Headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    // Resolve the request target into an absolute path and contain it
+    // inside the project root before touching the filesystem.
+    const requestPath = req.url === '/'
+        ? '/index.html'
+        : req.url.split('?')[0];
 
-    if (req.method === 'OPTIONS') {
-        res.writeHead(204);
-        res.end();
+    // Reject any request whose raw target carries '..' segments outright;
+    // path.resolve would otherwise silently normalize them back inside ROOT.
+    if (requestPath.split('/').includes('..')) {
+        console.warn(`[DEV SERVER] 403 Forbidden (path traversal blocked): ${requestPath}`);
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
         return;
     }
 
-    // Resolve file path
-    let filePath = req.url === '/' 
-        ? path.join(__dirname, 'index.html') 
-        : path.join(__dirname, req.url.split('?')[0]);
+    const normalized = path.posix.normalize(requestPath);
+    const filePath = path.resolve(ROOT, '.' + normalized);
+
+    if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
+        console.warn(`[DEV SERVER] 403 Forbidden (path traversal blocked): ${requestPath}`);
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
+        return;
+    }
 
     const extname = path.extname(filePath).toLowerCase();
     let contentType = MIME_TYPES[extname] || 'application/octet-stream';
@@ -59,7 +77,10 @@ const server = http.createServer((req, res) => {
     });
 });
 
-server.listen(PORT, () => {
+// Security: bind to the loopback interface only. The dev server is meant for
+// the developer's own machine; exposing it on all interfaces allowed any LAN
+// peer (and any website via the browser) to read project files.
+server.listen(PORT, '127.0.0.1', () => {
     console.log('\n==================================================');
     console.log(`  Xuper Samsung Dev Server running at:`);
     console.log(`  http://localhost:${PORT}`);

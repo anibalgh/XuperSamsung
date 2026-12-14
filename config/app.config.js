@@ -27,7 +27,10 @@ const ACTIVE_PROFILE = PROFILES.tizenDev;
 export const APP_CONFIG = {
     environment: ACTIVE_PROFILE.environment,
     runtimeMode: ACTIVE_PROFILE.runtimeMode,
-    version: "0.1.0",
+    // SINGLE SOURCE OF TRUTH for the app version. scripts/build-tizen.js and
+    // scripts/validate-wgt.js derive the WGT filename, build-info and the
+    // config.xml copy from this value; package.json mirrors it (keep in sync).
+    version: "0.2.0",
     debug: ACTIVE_PROFILE.debug,
     showSimulator: ACTIVE_PROFILE.showSimulator,
     api: {

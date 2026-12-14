@@ -1,0 +1,4 @@
+{
+  "//": "Scripts de build son CommonJS (require); el type:module raíz aplica solo a src/ y tests/.",
+  "type": "commonjs"
+}
