@@ -25,6 +25,6 @@ jobs:
     name: Security gates (threat-model invariants)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check security gates
         run: bash scripts/check-security-gates.sh
