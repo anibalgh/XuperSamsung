@@ -177,22 +177,33 @@ Cambios pequeños, de bajo riesgo, todos acompañados de test de regresión.
 - [ ] **D1. Integración real del portal (Phase 2)** — llenar `config/app.config.js`
   (`api.portal`, `api.backup`, `api.epg`), cablear los data-API y validar el flujo
   completo contra un portal real.
+  - ⏸ **Bloqueado por:** credenciales de una suscripción real del portal IPTV.
+  - **Preparado:** el cableado dinámico ya existe y funciona por diseño
+    (PortalResolver → cc_info → PortalClient.setBaseUrl → terminalAuth/login);
+    los stubs de data-API están marcados "PHASE 2, NOT WIRED" (tarea A5).
+    Al disponer de credenciales: validar contra portal real y sustituir stubs.
 - [ ] **D2. DRM en `AvplayManager`** — Widevine/PlayReady vía AVPlay en hardware real.
+  - ⏸ **Bloqueado por:** hardware Tizen real (el simulador web no expone AVPlay
+    ni DRM). Preparado: nada posible sin dispositivo.
 - [ ] **D3. Revocación de sesión en logout** — hoy el logout es solo local (diseño
   heredado del APK); añadir revocación remota si el portal la expone.
+  - ⏸ **Bloqueado por:** saber si el portal expone endpoint de revocación
+    (descubrir con D1). Preparado: el logout local ya está testeado.
 
 ---
 
 ## Orden sugerido
 
-1. **🎯 Lote 0 — Análisis de telemetría (TAREA PRINCIPAL)**: inventario completo de lo que el
-   app recoge del sistema y lo publica; sus hallazgos pueden reordenar el resto del plan.
-2. **Lote A completo** (quick wins verificables).
-3. **B1 + B2** (fuentes locales + CSP): mejora la experiencia real en TV y cierra XSS por diseño.
-4. **B3 + B4** (threat model + CI).
-5. **C1 + C2 + C4**.
-6. **C3** cuando exista control de versiones estable.
-7. **Lote D** cuando el portal real esté disponible.
+1. **🎯 Lote 0 — Análisis de telemetría (TAREA PRINCIPAL)**: ✅ completado —
+   `docs/TELEMETRY_INVENTORY.md`. El port no tiene telemetría oculta y no heredó
+   el stack Umeng/Firebase/Ads del APK original.
+2. **Lote A completo** (quick wins verificables): ✅ completado (A1–A6).
+3. **B1 + B2** (fuentes locales + CSP): ✅ completado — canal P3 eliminado.
+4. **B3 + B4** (threat model + CI): ✅ completado — `THREAT-MODEL.md` + GitHub Actions.
+5. **C1 + C2 + C4**: ✅ completados.
+6. **C3**: ✅ completado — APK en `../xupertv-external/` (fuera del árbol).
+7. **Lote D**: ⏸ en espera de dependencias externas (credenciales de portal,
+   hardware Tizen). Ver bloqueadores en cada tarea D.
 
 ## Notas de verificación
 
