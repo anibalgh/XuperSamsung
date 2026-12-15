@@ -76,6 +76,25 @@ console.log(`[Build] Widget version synced to ${APP_VERSION} (source of truth: c
 
 console.log('[Build] Clean files copied to .buildResult.');
 
+// 2c. Optional public-only privilege filter. A retail Samsung TV accepts the
+// generic Tizen development distributor cert (tizen-distributor-signer.p12)
+// WITHOUT a Samsung Developer account/DUID only when the package requests
+// public-level privileges. Set TIZEN_PUBLIC_ONLY=1 to strip non-public
+// privileges (avplay, keymanager, ...) from the packaged config.xml for that
+// deployment target.
+const TIZEN_PUBLIC_PRIVS = new Set([
+    'http://tizen.org/privilege/internet',
+]);
+if (process.env.TIZEN_PUBLIC_ONLY) {
+    let xml = fs.readFileSync(buildConfigXmlPath, 'utf8');
+    xml = xml.replace(/<tizen:privilege name="[^"]*"\s*\/>/g, (m) => {
+        const name = /name="([^"]*)"/.exec(m)[1];
+        return TIZEN_PUBLIC_PRIVS.has(name) ? m : '';
+    });
+    fs.writeFileSync(buildConfigXmlPath, xml, 'utf8');
+    console.log('[Build] TIZEN_PUBLIC_ONLY=1: privileges filtered to public level.');
+}
+
 // 2b. Select the runtime profile for the packaged build.
 // The Tizen widget has no process.env at runtime, so the build rewrites the
 // ACTIVE_PROFILE line in the copied config/app.config.js instead:
